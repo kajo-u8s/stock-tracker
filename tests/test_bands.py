@@ -9,7 +9,7 @@ import gen_stock_pages as gsp
 def _engine_config():
     """engine-src 的 config.py（CI 會先 fetch 這個分支）；拿不到就回 None。"""
     r = subprocess.run(["git", "show", "origin/engine-src:config.py"],
-                       capture_output=True, text=True)
+                       capture_output=True, encoding="utf-8")
     if r.returncode:
         return None
     vals = {}
