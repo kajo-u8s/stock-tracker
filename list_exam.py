@@ -13,7 +13,8 @@ def main(folder, out):
         with open("%s/%s" % (folder, n), encoding="utf-8") as f:
             return json.load(f)
     ref, snap, raw = load("0050.json"), load("twse.json"), load("px.json")
-    days = [d for d, a in zip(ref["d"], ref["a"], strict=True) if a]
+    # 日曆用台積電：0050 的資料 2009-01 才開始，第一季會湊不滿 252 天
+    days = [d for d, a in zip(raw["2330"]["d"], raw["2330"]["a"], strict=True) if a]
     pos = {d: i for i, d in enumerate(days)}
     industry = src.twse_industry() or {}
 
@@ -22,7 +23,8 @@ def main(folder, out):
         z = [m.get(d, (None, None, None)) for d in days]
         return R.clean([x[0] for x in z]), [(x[1] or 0) * (x[2] or 0) for x in z]
     px = {c: align(h) for c, h in raw.items() if h}
-    bench = R.clean([dict(zip(ref["d"], ref["a"], strict=True))[d] for d in days])
+    b0 = dict(zip(ref["d"], ref["a"], strict=True))
+    bench = R.clean([b0.get(d) for d in days])
 
     sig = [d for d in sorted(snap) if d in pos and pos[d] + 1 < len(days)]
     held, hold, cover, log, turn = [], [], [], [], []
