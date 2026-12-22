@@ -2,7 +2,7 @@
 import patch_site as ps
 import premarket_score as pm
 
-PAGE = ('<div id="gauge"></div><h2>進場分數 40</h2><p>說明</p>'
+PAGE = ('<div id="gauge"></div><h2>市場溫度 40</h2><p>說明</p>'
         '<div class="foot">x</div>')
 BT = ('<h2>台股 0050 <span>0050.TW</span></h2><table><tbody>'
       '<tr><td>固定定額</td><td>840,000</td><td>2,723,023</td><td>+224.2%</td>'

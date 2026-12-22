@@ -42,7 +42,7 @@ HOWTO_BOX = (
     '重點：它<b>不是</b>報明牌，是幫你看清位置——<b>市場現在貪還是怕</b>。'
     '⚠️ 非投資建議</div></details>'
 )
-SCORE_H2_RE = re.compile(r'(<h2>進場分數 )(\d+(?:\.\d+)?)(</h2>)')
+SCORE_H2_RE = re.compile(r'(<h2>市場溫度 )(\d+(?:\.\d+)?)(</h2>)')
 UX_TEXT_FIXES = [
     # 副標白話化
     ("綜合進場分數越高＝越適合分批加碼（較主動的定期定額）",
@@ -84,13 +84,13 @@ def patch_ux(html):
 
 
 # --- Tab Bar 重排 + 改名 ----------------------------------------------------
-# 招牌「進場分數」放第一格：大盤(進場) → 個股 → 觀點 → 消息
+# 首頁放第一格：今天 → 個股 → 觀點 → 消息
 TAB_ORDER = ["index.html", "stocks.html", "perspectives.html", "news.html"]
 NAV_RE = re.compile(r'(<nav class="tabbar">)(.*?)(</nav>)', re.S)
 ANCHOR_RE = re.compile(
     r'<a class="tab[^"]*" href="((?:index|stocks|perspectives|news)\.html)">.*?</a>')
-TAB_RENAME = ('<span class="ic">📊</span><span>大盤</span>',
-              '<span class="ic">📊</span><span>進場</span>')
+TAB_RENAME = ('<span class="ic">📊</span><span>進場</span>',
+              '<span class="ic">📊</span><span>今天</span>')
 OLD_ORDER_JS = 'order=["news.html","index.html","perspectives.html","stocks.html"]'
 NEW_ORDER_JS = 'order=["index.html","stocks.html","perspectives.html","news.html"]'
 OLD_CURIDX = ('if(f==="news.html")return 0;if(f==="perspectives.html")return 2;'
@@ -108,7 +108,7 @@ def _reorder_nav(m):
 
 
 def patch_tabbar(html):
-    """把招牌大盤移到第一格、改名「進場」，並同步拖曳 JS 的順序與 curIdx。"""
+    """把招牌大盤移到第一格、改名「今天」，並同步拖曳 JS 的順序與 curIdx。"""
     if '<nav class="tabbar">' not in html:
         return html, False
     orig = html
@@ -376,7 +376,7 @@ BACKTEST_HTML = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__f
 BTNOTE_RE = re.compile(r'<div id="btnote".*?</div>', re.S)
 BT_ROW_RE = re.compile(r'<tr><td>(固定定額|主動)</td><td>([\d,]+)</td><td>[\d,]+</td>'
                        r'<td>([+-]?[\d.]+)%</td><td[^>]*>([+-]?[\d.]+)%</td><td>([+-]?[\d.]+)%</td></tr>')
-VERDICT_P_RE = re.compile(r'<h2>進場分數\s*\d+(?:\.\d+)?</h2><p>.*?</p>', re.S)
+VERDICT_P_RE = re.compile(r'<h2>市場溫度\s*\d+(?:\.\d+)?</h2><p>.*?</p>', re.S)
 PREMARKET_DIV_RE = re.compile(r'<div id="premarket".*?</div>', re.S)
 
 
@@ -437,23 +437,6 @@ def patch_btnote(html):
     return html, (html != orig)
 
 
-# --- 自選股「進站變化提醒」(付費推播的第一塊地基) ----------------------
-# 進站時比對自選股分數跟「上次造訪」相比是否跨區，標出變化。純前端、免後端。
-# 用中性字眼描述分數高低，不用「加碼/減碼」動作詞，避開投顧法規。
-WL_ALERT_ANCHOR = 'if(wlBox)renderWL();'
-WL_ZONE = bands.js_zone()                       # 門檻讀 bands.json
-WL_ZONE_RE = re.compile(r'(/\*wlalert\*/.*?)(function zone\(sc\)\{return [^}]*\})', re.S)
-WL_ALERT_JS = r'''/*wlalert*/(function(){try{
-var ZN=["低分","偏低","中性","偏高","高分"];
-@@WLZONE@@
-var prev={};try{prev=JSON.parse(localStorage.getItem("wlZones")||"{}");}catch(e){}
-var now={},ch=[];
-for(var i=0;i<WL.length;i++){var c=WL[i],x=byCode[c];if(!x||typeof x.s!=="number")continue;var z=zone(x.s);now[c]=z;if(prev[c]!==undefined&&prev[c]!==z)ch.push({n:x.n||c,f:prev[c],t:z,u:z>prev[c]});}
-try{localStorage.setItem("wlZones",JSON.stringify(now));}catch(e){}
-if(ch.length&&wlBox&&wlBox.parentNode){var h='<div style="margin:0 0 12px;padding:10px 14px;background:rgba(91,156,255,.12);border:1px solid rgba(91,156,255,.4);border-radius:12px;font-size:13px"><b>🔔 自選股分數變化</b>（與你上次造訪相比）<div style="margin-top:6px;line-height:1.8">'+ch.map(function(o){return (o.u?"⬆ ":"⬇ ")+o.n+"："+ZN[o.f]+"→"+ZN[o.t];}).join("<br>")+'</div><div style="margin-top:6px;color:var(--muted);font-size:11px">僅供參考，非投資建議。</div></div>';var d=document.createElement("div");d.innerHTML=h;wlBox.parentNode.insertBefore(d,wlBox);}
-}catch(e){}})();'''.replace('@@WLZONE@@', WL_ZONE)
-
-
 # --- 自選清單的「退場分數」（只動 stocks.html）-----------------------------
 # 進場分數回答「現在適不適合買」；手上已經有的股票要問的是「趨勢有沒有在轉弱」。
 # 自選清單每一列都直接多一行退場分數（0–100，越高代表轉弱訊號越多），點開看是
@@ -461,7 +444,7 @@ if(ch.length&&wlBox&&wlBox.parentNode){var h='<div style="margin:0 0 12px;paddin
 # 直接顯示在自選上，所以拿掉那一步（v2，標記 /*holdx2*/）。
 # 分數由 .github/workflows/exit-scores.yml 每天算好寫進 exit.json，公式與引擎推薦卡
 # 的「離場訊號 急迫度」相同。
-# 用語跟 wlalert 一樣只描述趨勢（完好／轉弱），不用「加碼／減碼／停損」這類動作詞；
+# 用語只描述趨勢（完好／轉弱），不用「加碼／減碼／停損」這類動作詞；
 # 顏色也跟全站一樣不用紅綠（台股紅＝漲），用偏多／中性／偏空那組。
 # 程式插在引擎腳本「抓 universe.json」之前：保證第一次畫自選清單時就用新的列。
 HOLDX_ANCHOR = '/* ===== 全市場清單外部化'
@@ -538,17 +521,6 @@ def patch_holdx(html):
     return html, html != orig
 
 
-def patch_wlalert(html):
-    """自選股進站變化提醒。只動 stocks.html。"""
-    # 已注入的提醒門檻跟 bands.json 不同就改寫（marker 守門不會回改舊頁）
-    m = WL_ZONE_RE.search(html)
-    if m and m.group(2) != WL_ZONE:
-        return html[:m.start(2)] + WL_ZONE + html[m.end(2):], True
-    if WL_ALERT_ANCHOR not in html or '/*wlalert*/' in html:
-        return html, False
-    return html.replace(WL_ALERT_ANCHOR, WL_ALERT_ANCHOR + WL_ALERT_JS, 1), True
-
-
 # --- 自選置頂＋版面重排（只動 stocks.html）---------------------------------
 # 引擎產出順序：搜尋 → 🔥最推薦 → 📊推薦回測 → 推薦個股模擬明細 → ⭐我的自選。
 # 想要的順序：搜尋(置頂) → ⭐我的自選 → 🔥最推薦 → 模擬明細 → 📊推薦回測。
@@ -592,8 +564,8 @@ SEO_JSONLD = (
     '"url":"https://kajo-u8s.github.io/stock-tracker/",'
     '"applicationCategory":"FinanceApplication","operatingSystem":"Web",'
     '"inLanguage":"zh-Hant",'
-    '"description":"幾十項指標壓成一個 0–100 台股進場分數，每日自動更新。'
-    '個股進場分數、法人vs散戶背離、景氣循環、策略回測。非投資建議。",'
+    '"description":"把股市常聽到的說法拿台股資料驗一遍，算你有沒有贏 0050，'
+    '另附每日市場溫度與個股數據。非投資建議。",'
     '"offers":{"@type":"Offer","price":"0","priceCurrency":"TWD"}}</script>'
 )
 
@@ -841,14 +813,18 @@ BASE_URL = 'https://kajo-u8s.github.io/stock-tracker/'
 CANON_RE = re.compile(r'<link rel="canonical"[^>]*>')
 PAGE_DESC = {
     'watch.html':
-        '搜尋全市場上市櫃個股的進場分數，建立自己的自選清單並查看退場分數。非投資建議。',
+        '搜尋上市櫃個股的趨勢、籌碼與便宜程度，建立自選清單並查看退場分數。非投資建議。',
     'backtest.html':
-        '進場分數歷史回測：用 0–100 台股進場分數模擬定期定額加減碼策略，'
+        '市場溫度歷史回測：照 0–100 市場溫度加減碼的定期定額，'
         '與固定定額比較績效。非投資建議。',
     'rec_backtest.html':
-        '長線強勢股名單怎麼選、為什麼、過去回測對 0050 的成績與限制，以及上榜後的真實表現。非投資建議。',
+        '強勢股觀察名單怎麼選、2010～2022 年考試對 0050 的成績與限制，以及上榜後的真實表現。非投資建議。',
     'rec_stocks.html':
-        '長線強勢股名單每一檔的報告：入選原因、目前狀況、風險，以及什麼情況會掉出名單。非投資建議。',
+        '強勢股觀察名單每一檔的報告：入選原因、目前狀況與風險。非投資建議。',
+    'claims.html':
+        '跌破月線就賣、外資買超就跟、五窮六絕：股市常聽到的說法，用台股過去的資料驗一遍，輸了也照寫。非投資建議。',
+    'mine.html':
+        '填你買了什麼、哪天買，馬上算同一時間買 0050 會怎樣。資料只留在你的裝置。非投資建議。',
 }
 
 
@@ -876,7 +852,7 @@ def patch_canonical(html, fname):
 BRANDBAR_HTML = (
     '<header class="brandbar"><span class="brandlogo">'
     '<img src="icon-180.png" alt=""><i aria-hidden="true"></i></span>'
-    '<span class="brandname">Stock Tracker<small>台股進場儀表板</small></span>'
+    '<span class="brandname">Stock Tracker<small>股市說法驗證</small></span>'
     '__STAT__'
     '</header>'
     '<script id="brandbarjs">(function(){var b=document.querySelector(".brandbar");'
@@ -944,7 +920,7 @@ def _site_stat():
         try:
             with open('index.html', encoding='utf-8') as f:
                 h = f.read()
-            m = re.search(r'進場分數\s*([\d.]+)', h)
+            m = re.search(r'(?:市場溫度|進場分數)\s*([\d.]+)</h2>', h)
             if not m:
                 return None
             score = float(m.group(1))
@@ -976,8 +952,8 @@ def _brandstat_html():
     if not st:
         return ''
     score, _delta, twii, twii_chg = st
-    # 圓點顏色沿用儀表色帶：低分＝琥珀（該保守）→ 高分＝天藍（遍地黃金）
-    col = ('#1a9bdf', '#2478c8', '#2f7cc4', '#c98a1e', '#c98a1e')[len(bands.CUTS) - bands.level(score)]
+    # 圓點顏色跟儀表一樣：高＝橘（暖）、低＝藍（冷）
+    col = ('#c98a1e', '#c98a1e', '#8a99a8', '#2478c8', '#2478c8')[len(bands.CUTS) - bands.level(score)]
     # 只留加權指數一顆（分數在首頁 hero 已是主角，頂欄不重複）；
     # 圓點仍用分數色帶帶出市場溫度，delta 保留給指數旁邊的漲跌色語彙。
     if not twii:
@@ -1028,12 +1004,12 @@ def patch_desc(html, fname):
 
 # --- 個股頁內鏈到熱門 SEO 頁 ----------------------------------------------
 # 讓使用者逛得到 /stock/ 熱門個股頁，也幫 Google 爬蟲（內鏈有助 SEO）。
-STOCKLINK_ANCHOR = '<h1>個股進場分數 <span class="muted">長線強勢股名單</span></h1>'
+STOCKLINK_ANCHOR = '<h1>個股</h1>'
 STOCKLINK_HTML = (
     '<a href="stock/" style="display:block;margin:10px 0 4px;padding:11px 14px;'
     'background:rgba(36,120,200,.08);border:1px solid rgba(36,120,200,.4);'
     'border-radius:12px;color:#1d5c9e;text-decoration:none;font-size:13.5px">'
-    '🔥 熱門台股進場分數一覽（台積電、鴻海、聯發科…）→</a>'
+    '🔥 熱門台股數據一覽（台積電、鴻海、聯發科…）→</a>'
 )
 
 
@@ -1073,7 +1049,7 @@ BAR_ICON_SVGS = {
 # 升級遷移：把各頁已注入的舊版圖示還原回 emoji，再由 BAR_ICON_SVGS 注入新版。
 # 兩種舊變體：(a) #48 純線條（無 aria）；(b) #75 線條(.il)+實心(.if) 雙 SVG。
 # 分頁文字被隱藏 → 在 <a> 補 aria-label（只在還沒有 aria-label 時加，冪等）。
-TAB_ARIA = {'index': '進場', 'stocks': '個股', 'perspectives': '觀點', 'news': '消息'}
+TAB_ARIA = {'index': '今天', 'stocks': '個股', 'perspectives': '觀點', 'news': '消息'}
 TAB_ARIA_RE = re.compile(
     r'(<a class="tab[^"]*" href="(index|stocks|perspectives|news)\.html")(?=>)')
 BAR_STYLE = (
@@ -1949,7 +1925,7 @@ SCORECOLOR_JS = (
     'bar.style.setProperty("background",band(t),"important");});'
     # 主標題大分數
     'document.querySelectorAll("h2").forEach(function(el){'
-    'var m=el.textContent.match(/^進場分數\\s*(\\d+)/);if(m)paint(el,+m[1],false,false);});'
+    'var m=el.textContent.match(/^市場溫度\\s*(\\d+)/);if(m)paint(el,+m[1],true,false);});'      # 溫度：低＝藍（冷）、高＝橘（暖）
     # 分級圖例方塊（0–35 保守…70–100 積極）：統一單一色（不再每級不同色）
     'document.querySelectorAll(\'span[style*="width:9px"][style*="height:9px"]\').forEach(function(sq){'
     'var m=((sq.parentNode&&sq.parentNode.textContent)||"").match(/(\\d+)\\s*[\\u2013-]\\s*(\\d+)/);'
@@ -1957,8 +1933,8 @@ SCORECOLOR_JS = (
     # 建議行動狀態膠囊（積極/中性/保守）：依主分數上色，深色字維持
     'document.querySelectorAll(".badge").forEach(function(b){'
     'var p=(b.closest&&b.closest(".verdict"))||b.parentNode;'
-    'var m=((p&&p.textContent)||"").match(/進場分數\\s*(\\d+)/);'
-    'if(m)b.style.setProperty("background",band(+m[1]/100),"important");});'
+    'var m=((p&&p.textContent)||"").match(/市場溫度\\s*(\\d+)/);'
+    'if(m)b.style.setProperty("background",band(1-m[1]/100),"important");});'
     # 指標方向訊號（只在 index：底部有 .foot .legend）→ 偏多 青 / 中性 藍 / 偏空 紫
     'if(document.querySelector(".foot .legend")){'
     'document.querySelectorAll(".dot").forEach(function(d){var s=d.getAttribute("style")||"";'
@@ -2076,7 +2052,7 @@ def patch_vtliquid(html):
 ASK_Q = [
     "現在能進場嗎？", "0050 還是自己挑個股？", "崩盤了怎麼辦？", "該停損嗎？",
     "新手第一步該做什麼？", "大家都在賺、FOMO 怎麼辦？", "定期定額還是單筆 All in？",
-    "該借錢／融資加大部位嗎？", "怎麼看「進場分數」這個工具？", "你最反對哪種做法？",
+    "該借錢／融資加大部位嗎？", "怎麼看「市場溫度」這個工具？", "你最反對哪種做法？",
 ]
 # 取消人名後，卡片名與此處皆用「派別」；DNAME 仍直接讀卡片文字，確保一致
 # 引擎只生三張立場卡（被動／總經／順勢），價值派與籌碼派由 patch 端補上。
@@ -2661,26 +2637,7 @@ def patch_sentiment(html):
     return html, html != orig
 
 
-# --- 題材股・情緒選股 ---------------------------------------------------
-# 引擎的「最推薦潛力股」是題材熱度＋20 日動能挑的，八檔清一色落在技術面
-# 88~99 百分位、估值 0~10 百分位。這一區用同一份資料換一個問法：
-# 題材股裡面，法人在買而散戶還沒追的有哪些。
-#
-# 篩選＝情緒（法人買、散戶退），排序＝引擎自己的進場分數。刻意不把兩者
-# 混成一個新的加權分數——那會變成又一個沒人能驗證的數字。情緒負責篩，
-# 分數負責排，兩件事分開講得清楚。
-#
-# 池子＝universe.json 裡有題材標籤（t 欄）的個股，也就是頁面上「今日風口」
-# 那一排題材的成員。曾經改用 gen_stock_pages.POPULAR（知名權值股）當池子，
-# 但那組挑出來是彰銀、華南金、中華電、和泰車這種，不是題材股。
-HOT_RE = re.compile(r'<!--hotsenti-->.*?<!--/hotsenti-->', re.S)
-HOT_SHOW = 8
-# 同一個題材最多列幾檔，免得整區被單一題材佔滿。
-# （用權值股當池子時這條擋的是金融股：法人今天把 11 檔金融全買了，
-#   金融的籌碼分與估值分本來就偏高，篩選和排序兩關都偏向它。）
-HOT_PER_IND = 2
-
-
+# --- 基本面（成交量、營收年增、董監持股）-----------------------------------
 _FUND_CACHE = []                            # [] 未讀過；[None] 讀過但沒有
 
 
@@ -2747,101 +2704,6 @@ def _fund_line(code, fd, sep=False):
             'margin-top:2px">' + '　'.join(bits) + '</div>')
 
 
-def _hot_rows():
-    xs, by = _marg_scale()
-    if not by:
-        return [], 0, 0
-    pool = [r for r in by.values() if (r.get("t") or "").strip()]
-    picked = []
-    for r in pool:
-        if not isinstance(r.get("s"), (int, float)):
-            continue
-        _, label, _, _, extra = _senti(r, xs)
-        if label == "法人買、散戶退":
-            picked.append((r["s"], r, extra[0]))
-    picked.sort(key=lambda t: -t[0])
-    # 產業上限：分數高的先進，同產業額滿就跳過（見 HOT_PER_IND）
-    seen, capped = {}, []
-    for row in picked:
-        ind = row[1].get("t") or "其他"
-        if seen.get(ind, 0) >= HOT_PER_IND:
-            continue
-        seen[ind] = seen.get(ind, 0) + 1
-        capped.append(row)
-        if len(capped) >= HOT_SHOW:
-            break
-    return capped, len(pool), len(picked)
-
-
-def _hot_card():
-    picked, pool, passed = _hot_rows()
-    if len(picked) < 3:                     # 太少就整區不出現，不留半套
-        return None
-    fd = _fund()
-    rows = []
-    for s, r, marg_p in picked[:HOT_SHOW]:
-        inst, _ = _cd_nums(r.get("cd"))
-        lev = ("散戶槓桿低於全市場 %d%%" % (100 - marg_p)) if marg_p is not None \
-            and marg_p < 50 else ("散戶槓桿高過全市場 %d%%" % marg_p) \
-            if marg_p is not None else "槓桿無資料"
-        # 個股詳情頁只有 gen_stock_pages.py 的 POPULAR 那幾十檔有；這一區是從
-        # 全市場挑，一律下連結的話，挑到清單外的就是死連結（實測 8 檔裡 7 檔
-        # 點下去 404）。沒有頁面的那一列照樣排版、只是不可點——該有的數字
-        # 這一列都已經列出來了。
-        has_page = os.path.exists(os.path.join("stock", r["c"] + ".html"))
-        row_style = ('display:flex;align-items:baseline;gap:8px;padding:8px 0;'
-                     'border-top:1px solid rgba(36,120,200,.14);'
-                     'text-decoration:none;color:inherit')
-        rows.append(
-            ('<a href="stock/' + r["c"] + '.html" style="' + row_style + '">'
-             if has_page else '<div style="' + row_style + '">') +
-            '<span style="font-weight:700;font-size:14px">'
-            + html_escape(r["n"]) + '</span>'
-            '<span style="font-size:11.5px;color:#7c8aa0">' + r["c"] + '</span>'
-            '<span style="font-size:11.5px;color:#7c8aa0">'
-            + html_escape(r.get("t") or r.get("i") or "") + '</span>'
-            '<span style="margin-left:auto;font-weight:800;font-size:15px;'
-            'color:#1d5c9e">' + ("%.1f" % s) + '</span>' +
-            ('</a>' if has_page else '</div>') +
-            '<div style="font-size:11.5px;color:#5f7183;margin:-4px 0 2px">'
-            + lev + ('　法人近5日 %+d 張' % inst if inst is not None else '')
-            + '</div>' + _fund_line(r["c"], fd))
-    return ('<!--hotsenti-->'
-            '<h2 style="font-size:16px;margin:18px 0 8px">🔥 題材股・情緒選股 '
-            '<span class="muted" style="font-weight:400">法人在買、散戶還沒追的'
-            '（非投資建議）</span></h2>'
-            '<div class="card" style="display:block">'
-            '<div style="font-size:11.5px;color:#5f7183;margin-bottom:2px">'
-            '題材股 ' + str(pool) + ' 檔（今日風口那幾個題材的成員）裡，'
-            '落在「法人買、散戶退」的有 ' + str(passed) + ' 檔，這裡列進場分數'
-            '最高的 ' + str(len(picked)) + ' 檔，同一個題材最多 '
-            + str(HOT_PER_IND) + ' 檔。每列另外附上 universe 沒有的三項：'
-            '日成交金額、月營收年增、董監持股（TWSE 開放資料）。'
-            '情緒只負責篩、分數負責排，沒有再把兩者混成一個新分數。</div>'
-            + "".join(rows)
-            + '<div style="font-size:11px;color:#7c8aa0;margin-top:8px;'
-            'border-top:1px solid rgba(36,120,200,.14);padding-top:7px">'
-            '和「最推薦潛力股」那一區的差別：同樣是題材股，那區是用題材熱度'
-            '＋20 日動能挑的（技術面），這區是先看誰在買。'
-            '兩區本來就會挑到不一樣的股票。</div>'
-            '</div><!--/hotsenti-->')
-
-
-def patch_hotsenti(html):
-    """在「最推薦潛力股」上方加一區「題材股・情緒選股」（stocks.html）。"""
-    if "🔥 最推薦潛力股" not in html:
-        return html, False
-    orig = html
-    html = HOT_RE.sub("", html)             # 先移除舊的（冪等）
-    card = _hot_card()
-    if card:
-        i = html.find("🔥 最推薦潛力股")
-        h2 = html.rfind("<h2", 0, i)        # 插在那個 <h2> 之前
-        if h2 >= 0:
-            html = html[:h2] + card + html[h2:]
-    return html, html != orig
-
-
 def patch(html, fname):
     changed = False
 
@@ -2875,8 +2737,8 @@ def patch(html, fname):
     # 1b3) 標題統一為「台股進場儀表板」，不提美股（h1 註記與 <title> 一併處理）
     for _o, _n in (
         ('市場進場儀表板 <span style="font-size:14px;color:var(--muted)">台股・美股</span>',
-         '台股進場儀表板'),
-        ('市場進場儀表板', '台股進場儀表板'),
+         'Stock Tracker'),
+        ('市場進場儀表板', 'Stock Tracker'),
     ):
         if _o in html:
             html = html.replace(_o, _n)
@@ -2925,19 +2787,6 @@ def patch(html, fname):
     if new != html:
         html = new
         changed = True
-    for _o, _n in (("積極加碼區", "遍地黃金區"), ("正常定額區", "中性區"),
-                   ("減碼觀望區", "偏熱謹慎區"), ("保守防禦區", "過熱危險區"),
-                   ("加碼區", "機會偏多區")):
-        if _o in html:
-            html = html.replace(_o, _n)
-            changed = True
-    for _o, _n in (("0–35 保守", "0–35 過熱"), ("35–45 減碼", "35–45 偏熱"),
-                   ("45–58 正常定額", "45–58 中性"), ("58–70 加碼", "58–70 機會"),
-                   ("70–100 積極加碼", "70–100 遍地黃金")):
-        if _o in html:
-            html = html.replace(_o, _n)
-            changed = True
-
     # 1e-2) 舊引擎深色/粉紅控件字面值 → 淺色品牌色（就地遷移，absent-after）
     for _o, _n in (
         ('background:rgba(255,120,200,.22);color:#fff', 'background:rgba(36,120,200,.14);color:#17293a'),
@@ -3097,16 +2946,7 @@ def patch(html, fname):
     html, sm = patch_sentiment(html)
     changed = changed or sm
 
-    # 6e) 題材股・情緒選股（stocks.html）：換一個問法——題材股裡誰是法人在買、
-    #     散戶還沒追的。情緒負責篩、引擎分數負責排。
-    html, hs = patch_hotsenti(html)
-    changed = changed or hs
-
     # 7) 「我該扣多少」計算機（index.html）
-
-    # 8) 自選股進站變化提醒（stocks.html）
-    html, wa = patch_wlalert(html)
-    changed = changed or wa
 
     # 8a) 自選清單每一列直接顯示退場分數（stocks.html，資料來自 exit.json）
     html, hx = patch_holdx(html)
@@ -3221,6 +3061,7 @@ def fix_manifest():
 
 # sw.js 預快取清單的正典（存在的檔才列入；來源不明的清單退化一律修回）
 SW_ASSETS = ["index.html", "stocks.html", "watch.html", "perspectives.html", "news.html",
+             "claims.html", "mine.html",
              "backtest.html", "rec_backtest.html", "rec_stocks.html", "threads.html",
              "stock/index.html", "etf/index.html",
              "universe.json", "taifex.json", "manifest.webmanifest",

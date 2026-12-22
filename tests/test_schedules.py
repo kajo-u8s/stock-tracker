@@ -18,7 +18,7 @@ def test_premarket_window():
 
 
 def test_premarket_inject_idempotent():
-    html = '<h2>進場分數 40</h2><p>x</p>'
+    html = '<h2>市場溫度 40</h2><p>x</p>'
     once = pm.inject(html, pm.badge_html(1.0, "basis"))
     assert pm.inject(once, pm.badge_html(-1.0, "basis")).count('id="premarket"') == 1
 

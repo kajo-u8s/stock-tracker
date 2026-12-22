@@ -38,8 +38,8 @@ INSTRUMENTS = {
 FLAT = 0.5       # 隔夜加權漲跌（%）小於這個就說「方向不明」
 
 PREMARKET_RE = re.compile(r'<div id="premarket".*?</div>', re.S)
-# 主分數區塊：<h2>進場分數 NN</h2><p>……</p>
-VERDICT_RE = re.compile(r'(<h2>進場分數\s*\d+(?:\.\d+)?</h2><p>.*?</p>)', re.S)
+# 主分數區塊：<h2>市場溫度 NN</h2><p>……</p>
+VERDICT_RE = re.compile(r'(<h2>市場溫度\s*\d+(?:\.\d+)?</h2><p>.*?</p>)', re.S)
 
 
 def _get(url):

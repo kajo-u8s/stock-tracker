@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""為熱門個股產生 SEO 靜態頁（吃「台積電 進場分數」這類長尾搜尋）。
+"""為熱門個股產生 SEO 靜態頁。
 
 只做熱門少數、內容豐富的頁，避免 1964 個雷同頁被 Google 當「劣質門口頁」。
 每頁資料來自 universe.json；引擎每天更新 universe.json 後由 workflow 重跑本程式。
@@ -23,7 +23,9 @@ TODAY = date.today().isoformat()
 # 站台主要頁面（一併寫進 sitemap）
 MAIN_PAGES = [
     ("/", "daily", "1.0"),
-    ("/stocks.html", "daily", "0.9"),
+    ("/claims.html", "weekly", "0.9"),
+    ("/mine.html", "weekly", "0.9"),
+    ("/stocks.html", "daily", "0.8"),
     ("/watch.html", "daily", "0.8"),
     ("/rec_backtest.html", "daily", "0.6"),
     ("/rec_stocks.html", "daily", "0.6"),
@@ -61,7 +63,7 @@ ZONES = ["低分", "偏低", "中性", "偏高", "高分"]
 
 # universe.json（引擎產出）沒有的三項，由 scripts/fetch_fundamentals.py 抓
 # TWSE／櫃買中心的開放資料寫進 fundamentals.json：成交量、月營收年增、董監持股。
-# 這裡只呈現事實與全市場分位，不併進進場分數——進場分數是引擎的四面向，
+# 這裡只呈現事實與全市場分位，不加成總分，
 # 多摻一項進去會讓「分數怎麼算的」變得沒人講得清楚。
 FUND_PATH = os.path.join(ROOT, "fundamentals.json")
 FUND = None                      # main() 開場載入一次
@@ -128,9 +130,7 @@ def fund_card(code, fd):
     return ('<div class="card"><div class="h">交易量・成長・內部人持股</div>'
             + "".join(rows)
             + '<div class="t" style="font-size:12px;color:#5b6d80;margin-top:8px">'
-            '這三項不在進場分數裡——進場分數是引擎的環境／籌碼／估值／技術四面向。'
-            '這裡單獨列出來，是因為分數再高，買不進去、營收在衰退、'
-            '或內部人自己都不留，都是分數看不到的事。'
+            '買不買得到、營收有沒有衰退、內部人自己留不留，上面三項看不到，所以單獨列出來。'
             '資料來源：臺灣證券交易所／櫃買中心開放資料。</div></div>')
 
 
@@ -153,40 +153,33 @@ def bar(label, val, desc=""):
          TypeError，整支產頁腳本掛掉 → 那天整站不會被補丁。
       2. 就算改成 0，畫出來是紅色滿格的「0 分」，讀者會以為籌碼爛到極點，
          其實是沒有資料。缺資料要長得像缺資料。
-    引擎那邊本來就處理得對：缺籌碼時會把權重重新分配給估值與技術
-    （實測 s ≈ 0.351*v + 0.209*tk，R² 0.999），所以這一項本來就沒計入分數。
     """
     d = f'<div class="d">{e(desc)}</div>' if desc else ""
     if val is None:
         return (f'<div class="sub"><div class="sh"><span>{e(label)}</span>'
                 f'<b style="color:#5b6d80">—</b></div>'
                 f'<div class="bar"></div>'
-                f'<div class="d" style="color:#5b6d80">這檔沒有這項資料，'
-                f'未計入分數（其餘面向的權重會按比例補上）。</div>{d}</div>')
+                f'<div class="d" style="color:#5b6d80">這檔沒有這項資料。</div>{d}</div>')
     val = max(0, min(100, int(round(val))))
-    # 紅綠燈與引擎 LIGHT_GREEN_MIN / LIGHT_RED_MAX 一致（低於 red_max 才亮紅）
-    col = ("#34d07f" if val >= bands.LIGHT_GREEN_MIN
-           else "#f9b43a" if val >= bands.LIGHT_RED_MAX else "#ef5d5d")
+    col = "#2f7cc4"                          # 只是全市場排名，不用紅綠暗示好壞
     return (f'<div class="sub"><div class="sh"><span>{e(label)}</span>'
-            f'<b>{val}</b></div><div class="bar"><i style="width:{val}%;'
+            f'<b>贏過 {val}%</b></div><div class="bar"><i style="width:{val}%;'
             f'background:{col}"></i></div>{d}</div>')
 
 
 def page(x):
     code, name = e(x["c"]), e(x["n"])
-    sc = round(float(x["s"]))
-    zlabel = ZONES[zone(x["s"])]
     industry = e(x.get("i", "")) or "個股"
     price = x.get("p")
     pstr = f"{price:g}" if isinstance(price, (int, float)) and price else "—"
-    summary = e(x.get("b") or x.get("a") or "")
-    desc = (f"{x['n']}（{x['c']}）今日進場分數 {sc}（{zlabel}）。"
-            f"含環境、籌碼、估值、技術四面向評分與當日數據。每日更新・非投資建議。")
+    summary = e(x.get("a") or "")
+    desc = (f"{x['n']}（{x['c']}）的趨勢、籌碼、便宜程度在全市場的排名，"
+            f"以及成交量、營收年增與董監持股。每日更新・非投資建議。")
     ann = ""
     if x.get("fg") and x.get("ft"):
         ann = (f'<div class="card"><div class="h">📢 {e(x["fg"])}</div>'
                f'<div class="t">{e(x["ft"])}</div></div>')
-    title = f"{x['n']}（{x['c']}）進場分數 {sc} — Stock Tracker"
+    title = f"{x['n']}（{x['c']}）趨勢、籌碼與估值數據 — Stock Tracker"
     canon = f"{BASE}/stock/{code}.html"
     return f"""<!DOCTYPE html>
 <html lang="zh-Hant"><head><meta charset="utf-8">
@@ -204,7 +197,7 @@ def page(x):
 <meta property="og:url" content="{canon}">
 <meta property="og:image" content="{BASE}/cover.png">
 <meta name="twitter:card" content="summary_large_image">
-<script type="application/ld+json">{{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{{"@type":"Question","name":"{e(x['n'])}（{code}）今天的進場分數是多少？","acceptedAnswer":{{"@type":"Answer","text":"{e(desc)}"}}}}]}}</script>
+<script type="application/ld+json">{{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{{"@type":"Question","name":"{e(x['n'])}（{code}）現在的趨勢、籌碼和估值如何？","acceptedAnswer":{{"@type":"Answer","text":"{e(desc)}"}}}}]}}</script>
 <style>
 :root{{color-scheme:dark}}
 *{{box-sizing:border-box}}
@@ -219,7 +212,7 @@ h1{{font-size:24px;margin:0 0 2px}}
 .badge{{display:inline-block;padding:4px 12px;border-radius:999px;font-weight:700;font-size:14px;background:#1e2a44}}
 .card{{background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,.02));border:1px solid rgba(255,255,255,.09);border-radius:14px;padding:14px 16px;margin-bottom:14px}}
 .card .h{{font-weight:700;font-size:14px;margin-bottom:8px}}
-.card .t{{font-size:13.5px;color:#cdd6e6}}
+.card .t{{font-size:13.5px;color:#33475b}}
 .sub{{margin:10px 0}}
 .sh{{display:flex;justify-content:space-between;font-size:13.5px;margin-bottom:4px}}
 .bar{{height:8px;background:#1e2430;border-radius:6px;overflow:hidden}}
@@ -230,19 +223,16 @@ h1{{font-size:24px;margin:0 0 2px}}
 .foot{{margin-top:24px;padding-top:14px;border-top:1px solid #222936;color:#5b6d80;font-size:12px}}
 </style></head><body><div class="wrap">
 <div class="bc"><a href="../">Stock Tracker</a> ／ <a href="../stocks.html">個股</a> ／ {name}</div>
-<h1>{name}（{code}）進場分數</h1>
+<h1>{name}（{code}）</h1>
 <div class="meta">{industry}　｜　參考價 {e(pstr)}　｜　更新 {TODAY}</div>
 
-<div class="hero"><div class="score">{sc}</div><div>
-<span class="badge">{e(zlabel)}</span>
-<div style="font-size:13px;color:#5b6d80;margin-top:8px;max-width:380px">{summary}</div>
-</div></div>
+<div class="card"><div class="t">{summary}</div></div>
 
-<div class="card"><div class="h">四面向評分</div>
-{bar("環境面（總經/大盤）", x.get("e"))}
-{bar("籌碼面（法人/融資）", x.get("ch"), x.get("cd", ""))}
-{bar("估值面（本益比/殖利率）", x.get("v"), x.get("vd", ""))}
-{bar("技術面（型態/動能）", x.get("tk"), x.get("td", ""))}
+<div class="card"><div class="h">跟全市場比</div>
+{bar("趨勢（短期均線與動能）", x.get("tk"), x.get("td", ""))}
+{bar("籌碼（法人買賣與融資）", x.get("ch"), x.get("cd", ""))}
+{bar("便宜程度（股價淨值比與殖利率）", x.get("v"), x.get("vd", ""))}
+<div class="d">數字是贏過全市場多少股票，只描述現況，沒有驗證過能預測漲跌，所以不加成總分。</div>
 </div>
 {fund_card(x["c"], FUND)}
 {ann}
@@ -251,30 +241,23 @@ h1{{font-size:24px;margin:0 0 2px}}
 
 <div class="warn">⚠️ 本頁為個人研究與數據彙整，分數僅供參考，<b>不構成任何投資建議</b>，投資前請自行評估風險。</div>
 
-<div class="card"><div class="h">什麼是「進場分數」？</div>
-<div class="t">把環境、籌碼、估值、技術四個面向壓成一個 0–100 分：分數高＝數據偏多，
-＝數據站在買方的機會日；分數低＝該保守（過熱、恐慌或買盤轉弱）。<b>這不是預測會漲跌或叫你買賣個股</b>，
-而是把市場數據量化成一個好懂的溫度計。完整互動工具與每日大盤分數見
-<a href="../">Stock Tracker 首頁</a>。</div></div>
-
 <div class="foot">資料每日更新・非投資建議　｜　<a href="../">Stock Tracker</a></div>
 </div></body></html>"""
 
 
 def hub(rows):
     items = "".join(
-        f'<li><a href="{e(r["c"])}.html">{e(r["n"])}（{e(r["c"])}）</a>'
-        f'<span class="s">{round(r["s"])}</span></li>' for r in rows)
-    desc = "熱門台股的每日進場分數一覽：台積電、鴻海、聯發科等大型權值股的環境/籌碼/估值/技術評分。非投資建議。"
+        f'<li><a href="{e(r["c"])}.html">{e(r["n"])}（{e(r["c"])}）</a></li>' for r in rows)
+    desc = "熱門台股的每日數據：台積電、鴻海、聯發科等大型權值股的趨勢、籌碼與便宜程度排名。非投資建議。"
     return f"""<!DOCTYPE html>
 <html lang="zh-Hant"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>熱門台股進場分數一覽 — Stock Tracker</title>
+<title>熱門台股數據一覽 — Stock Tracker</title>
 <link rel="canonical" href="{BASE}/stock/">
 <meta name="description" content="{e(desc)}">
 <link rel="icon" href="../favicon-r.ico">
 <link rel="apple-touch-icon" href="../apple-icon-v9.png">
-<meta property="og:title" content="熱門台股進場分數一覽 — Stock Tracker">
+<meta property="og:title" content="熱門台股數據一覽 — Stock Tracker">
 <meta property="og:description" content="{e(desc)}">
 <meta property="og:url" content="{BASE}/stock/">
 <meta property="og:image" content="{BASE}/cover.png">
@@ -289,14 +272,14 @@ li a{{text-decoration:none;font-weight:600}}.s{{font-weight:800;color:#5b6d80}}
 .foot{{margin-top:22px;padding-top:14px;border-top:1px solid #222936;color:#5b6d80;font-size:12px}}
 </style></head><body><div class="wrap">
 <div style="font-size:13px;color:#5b6d80"><a href="../">Stock Tracker</a> ／ 熱門個股</div>
-<h1>熱門台股進場分數一覽</h1>
+<h1>熱門台股數據一覽</h1>
 <div class="meta">每日更新・依代碼排序・非投資建議　｜　更新 {TODAY}</div>
 <ul>{items}</ul>
 <div class="foot">想查全市場 1964 檔？到 <a href="../watch.html">個股搜尋</a>。非投資建議。</div>
 </div></body></html>"""
 
 
-# --- ETF（用每日大盤分數判斷定期定額時機）---------------------------------
+# --- ETF---------------------------------
 def market_score():
     """從 index.html 讀大盤綜合進場分數（引擎每天更新）。"""
     try:
@@ -342,14 +325,12 @@ def etf_page(meta, sc):
     adv = today_advice()
     mult = adv["mult"]
     if broad:
-        frame = (f"{name}（{code}）追蹤的指數幾乎等於台股大盤，所以<b>今天的大盤進場分數"
-                 f" {sc}（{zlabel}）可直接當這檔的大盤環境溫度計</b>。")
+        frame = f"{name}（{code}）的成分和台股大盤很接近。大盤溫度 {sc}（{zlabel}）只描述市場狀態，不是買賣訊號。"
     else:
-        frame = (f"{name}（{code}）是高股息／主題型 ETF，成分與大盤不同，"
-                 f"以下大盤分數 {sc}（{zlabel}）<b>僅供「市場環境」參考</b>，不代表這檔本身。")
-    desc = (f"{name}（{code}）進場溫度：今天台股大盤進場分數 {sc}（{zlabel}）。"
+        frame = f"{name}（{code}）的成分和大盤不同，大盤溫度 {sc}（{zlabel}）只供參考，不是買賣訊號。"
+    desc = (f"{name}（{code}）定期定額：今天台股市場溫度 {sc}（{zlabel}）。"
             f"今天的建議：{adv['action']}。每日更新・非投資建議。")
-    title = f"{name}（{code}）定期定額進場時機 — Stock Tracker"
+    title = f"{name}（{code}）定期定額 — Stock Tracker"
     canon = f"{BASE}/etf/{code}.html"
     return f"""<!DOCTYPE html>
 <html lang="zh-Hant"><head><meta charset="utf-8">
@@ -377,7 +358,7 @@ h1{{font-size:23px;margin:0 0 2px}}.meta{{color:#5b6d80;font-size:13px;margin-bo
 .score{{font-size:52px;font-weight:800;line-height:1}}
 .badge{{display:inline-block;padding:4px 12px;border-radius:999px;font-weight:700;font-size:14px;background:#1e2a44}}
 .card{{background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,.02));border:1px solid rgba(255,255,255,.09);border-radius:14px;padding:14px 16px;margin-bottom:14px}}
-.card .h{{font-weight:700;font-size:14px;margin-bottom:8px}}.card .t{{font-size:13.5px;color:#cdd6e6}}
+.card .h{{font-weight:700;font-size:14px;margin-bottom:8px}}.card .t{{font-size:13.5px;color:#33475b}}
 input{{width:120px;padding:7px 10px;font-size:14px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);border-radius:10px;color:#17293a}}
 .cta{{display:inline-block;margin-top:4px;padding:10px 16px;background:#1f6feb;color:#fff;text-decoration:none;border-radius:10px;font-weight:600}}
 .warn{{background:rgba(234,84,85,.12);border:1px solid rgba(234,84,85,.4);color:#ffb3b3;padding:8px 12px;border-radius:8px;font-size:12.5px;margin:16px 0}}
@@ -385,12 +366,12 @@ input{{width:120px;padding:7px 10px;font-size:14px;background:rgba(255,255,255,.
 b{{color:#1d5c9e}}
 </style></head><body><div class="wrap">
 <div class="bc"><a href="../">Stock Tracker</a> ／ <a href="./">ETF 定期定額</a> ／ {name}</div>
-<h1>{name}（{code}）定期定額進場時機</h1>
+<h1>{name}（{code}）定期定額</h1>
 <div class="meta">追蹤：{basis}　｜　更新 {TODAY}</div>
 
 <div class="hero"><div class="score">{sc if sc is not None else "—"}</div><div>
 <span class="badge">大盤環境：{e(zlabel)}</span>
-<div style="font-size:13px;color:#cdd6e6;margin-top:8px;max-width:420px">{frame}</div>
+<div style="font-size:13px;color:#33475b;margin-top:8px;max-width:420px">{frame}</div>
 </div></div>
 
 <div class="card"><div class="h">💡 這個月該扣多少？</div>
@@ -403,12 +384,11 @@ b.addEventListener("input",f);f();}})();</script></div>
 
 <a class="cta" href="../">看完整大盤分數與指標 →</a>
 
-<div class="warn">⚠️ 進場分數反映台股大盤環境，僅供參考，<b>不構成投資建議、不預測漲跌</b>，投資前請自行評估風險。</div>
+<div class="warn">⚠️ 市場溫度描述台股大盤狀態，僅供參考，<b>不構成投資建議、不預測漲跌</b>，投資前請自行評估風險。</div>
 
 <div class="card"><div class="h">怎麼用？</div><div class="t">
 定期定額最大的好處是「不用猜時機」。回測顯示，<b>照分數高低加減碼長期沒有贏過固定定額</b>，
-所以預設就是每月照扣；只有通過回測的訊號出現時（例如大盤距一年高點跌逾 20%），這裡才會建議有閒錢多買一些。
-完整分數與指標見 <a href="../">Stock Tracker 首頁</a>，其他 ETF 見 <a href="./">ETF 一覽</a>。</div></div>
+所以每月照原本的金額扣就好，大跌時也別停。完整數據見 <a href="../">Stock Tracker 首頁</a>，其他 ETF 見 <a href="./">ETF 一覽</a>。</div></div>
 
 <div class="foot">資料每日更新・非投資建議　｜　<a href="../">Stock Tracker</a></div>
 </div></body></html>"""
@@ -420,17 +400,17 @@ def etf_hub(sc):
         f'<li><a href="{e(c)}.html">{e(n)}（{e(c)}）</a>'
         f'<span class="k">{"廣基≈大盤" if k=="broad" else "高股息"}</span></li>'
         for c, n, k, _ in ETF_LIST)
-    desc = ("熱門 ETF 定期定額進場時機：用每日台股大盤進場分數判斷 0050、006208、0056、"
-            "00878 等的每日市場溫度與今天的建議。廣基型 ETF 直接適用，高股息型供環境參考。非投資建議。")
+    desc = ("熱門 ETF 定期定額：0050、006208、0056、"
+            "00878 等，附每日市場溫度與今天怎麼做。非投資建議。")
     return f"""<!DOCTYPE html>
 <html lang="zh-Hant"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>ETF 定期定額進場時機（0050、0056…）— Stock Tracker</title>
+<title>ETF 定期定額（0050、0056…）— Stock Tracker</title>
 <link rel="canonical" href="{BASE}/etf/">
 <meta name="description" content="{e(desc)}">
 <link rel="icon" href="../favicon-r.ico">
 <link rel="apple-touch-icon" href="../apple-icon-v9.png">
-<meta property="og:title" content="ETF 定期定額進場時機 — Stock Tracker">
+<meta property="og:title" content="ETF 定期定額 — Stock Tracker">
 <meta property="og:description" content="{e(desc)}">
 <meta property="og:url" content="{BASE}/etf/">
 <meta property="og:image" content="{BASE}/cover.png">
@@ -446,10 +426,9 @@ li a{{text-decoration:none;font-weight:600}}.k{{font-size:11px;color:#5b6d80}}
 .foot{{margin-top:22px;padding-top:14px;border-top:1px solid #222936;color:#5b6d80;font-size:12px}}
 </style></head><body><div class="wrap">
 <div style="font-size:13px;color:#5b6d80"><a href="../">Stock Tracker</a> ／ ETF 定期定額</div>
-<h1>ETF 定期定額進場時機</h1>
+<h1>ETF 定期定額</h1>
 <div class="meta">每日台股大盤溫度與今天的建議（預設定額照扣）・更新 {TODAY}</div>
-<div class="now">📊 今天台股大盤進場分數 <b style="font-size:18px">{sc if sc is not None else "—"}</b>（{e(zlabel)}）
-　—　廣基型 ETF（0050、006208）直接適用；高股息型供市場環境參考。</div>
+<div class="now">📊 今天台股市場溫度 <b style="font-size:18px">{sc if sc is not None else "—"}</b>（{e(zlabel)}），只描述市場狀態，不是買賣訊號。今天怎麼做：<b>{e(today_advice()['action'])}</b>。</div>
 <ul>{items}</ul>
 <div class="foot">⚠️ 非投資建議，不預測漲跌。完整大盤分數見 <a href="../">首頁</a>。</div>
 </div></body></html>"""
