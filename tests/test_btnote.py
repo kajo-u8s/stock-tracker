@@ -30,10 +30,10 @@ def test_idempotent_and_stable_with_premarket(tmp_path, monkeypatch):
     assert once.count('id="btnote"') == 1
     assert _patch(once, tmp_path, monkeypatch) == once
     # 盤前徽章後來才插進來：補丁重跑後回測行要在徽章之後，之後誰先重跑都不變
-    with_badge = pm.inject(once, pm.badge_html(38, "basis"))
+    with_badge = pm.inject(once, pm.badge_html(-1.2, "basis"))
     a = _patch(with_badge, tmp_path, monkeypatch)
     assert a.index('id="premarket"') < a.index('id="btnote"')
-    b = pm.inject(a, pm.badge_html(38, "basis"))
+    b = pm.inject(a, pm.badge_html(-1.2, "basis"))
     assert b == a and _patch(b, tmp_path, monkeypatch) == a
 
 

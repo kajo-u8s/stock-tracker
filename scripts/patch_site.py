@@ -488,7 +488,7 @@ var d='<div class="xdet"><div><b>退場分數 <span class="'+L[0]+'">'+r[0]+'</s
 d+='<div class="muted">'+sigs(r).join("、")+'</div>';
 if(r[1])d+='<div class="muted">參考線：50 日均線約 '+r[1]+'（收盤跌破＝趨勢轉弱）</div>';
 if(r[7]<252)d+='<div class="muted">目前只有 '+r[7]+' 個交易日的資料'+(r[7]<200?'，200 日均線':'')+'、52 週高點先以現有資料計算。</div>';
-d+='<div class="muted" style="color:#7c8aa0">退場分數＝給持有者看的轉弱程度：跌破均線、高檔回落、RSI 由熱轉冷、法人賣散戶買，各計一部分；30 以上出現轉弱、55 以上轉弱明顯。'+(EXD?'資料日 '+EXD.slice(0,4)+'/'+EXD.slice(4,6)+'/'+EXD.slice(6)+'。':'')+'非投資建議。</div>';
+d+='<div class="muted" style="color:#7c8aa0">退場分數＝給持有者看的轉弱程度：跌破均線、高檔回落、RSI 由熱轉冷、法人賣散戶買，各計一部分；30 以上出現轉弱、55 以上轉弱明顯。它只描述狀況，不是賣出訊號：回測中轉弱明顯的股票，之後 20 天平均還是小漲，只是輸 0050 約 2 個百分點。'+(EXD?'資料日 '+EXD.slice(0,4)+'/'+EXD.slice(4,6)+'/'+EXD.slice(6)+'。':'')+'非投資建議。</div>';
 return d+'</div>';}
 var orig=wlRow;
 wlRow=function(c){var h=orig(c);
@@ -2425,6 +2425,8 @@ def patch_pctl(html, fname):
     hist = _score_hist()
 
     def repl(m):
+        if "贏過最近" in m.group(0):     # 引擎已用未四捨五入的分數算好；整數重算會和首頁旁註對不起來
+            return m.group(0)
         today = int(m.group(1))
         # 拿今天以外的日子當母體；「贏過」取嚴格小於
         others = [v for v in hist.values()]

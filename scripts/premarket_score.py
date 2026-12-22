@@ -1,18 +1,19 @@
 #!/usr/bin/env python3
-"""盤前預估分數：用美股隔夜（台積電 ADR / 費半 / 標普）估算今天大盤偏多偏空。
+"""盤前方向：用美股隔夜（台積電 ADR / 費半 / 標普）估今天台股開盤偏多或偏空。
 
-不碰外部評分引擎——讀 index.html 裡引擎已算好的「昨收 composite」，自己抓
-隔夜行情、算出盤前預估分數，再把一個「盤前預估・非正式」的徽章注入 index.html。
-收盤後引擎重生頁面會蓋掉它，隔天早上的排程再算一次（見 PREMARKET_SCORE.md）。
+2026-12 以前算的是「盤前預估分數」。回頭比對，它猜隔天分數比「直接沿用前一天」還不準
+（平均差 8.3 比 7.4 分），但猜開盤漲跌方向很準，所以改成只講方向。
+依據：2021-12～2026-12 共 1168 個交易日，隔夜加權漲跌達 0.5% 的 915 天裡，
+開盤方向 84% 相同（前後兩半都是 84%）、收盤方向 74% 相同；開盤本來就有 58% 是上漲。
+外資台指期未平倉長期滿格偏空，等於固定扣分，沒有方向資訊，已拿掉。
 
 用法:
-    python scripts/premarket_score.py            # 抓行情、算分、寫回 index.html
+    python scripts/premarket_score.py            # 抓行情、寫回 index.html
     python scripts/premarket_score.py --dry-run  # 只印出，不改檔
     python scripts/premarket_score.py --self-test # 不連網，用假資料測算法/注入
     python scripts/premarket_score.py --window   # 只在台北週一至週五開盤前才算（排程用）
 
-行情來源：先試 Yahoo，失敗改用 Stooq（資料中心 IP 較不會被擋）。
-全部抓不到時：不動 index.html（寧可不顯示，也不顯示壞掉的數字）。
+行情來源：先試 Yahoo，失敗改用 Stooq。全部抓不到時不動 index.html。
 """
 import csv
 import io
@@ -24,8 +25,6 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
-import bands
-
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 INDEX = os.path.join(ROOT, "index.html")
 
@@ -36,8 +35,7 @@ INSTRUMENTS = {
     "SEMI": {"weight": 0.25, "name": "費半", "yahoo": "^SOX",  "stooq": "soxx.us"},
     "SPX":  {"weight": 0.15, "name": "標普", "yahoo": "^GSPC", "stooq": "^spx"},
 }
-K = 3.0          # 敏感度：隔夜每 +1% ≈ +3 分
-DELTA_CAP = 12   # 偏移上下限，避免暴衝
+FLAT = 0.5       # 隔夜加權漲跌（%）小於這個就說「方向不明」
 
 PREMARKET_RE = re.compile(r'<div id="premarket".*?</div>', re.S)
 # 主分數區塊：<h2>進場分數 NN</h2><p>……</p>
@@ -82,93 +80,29 @@ def fetch_change_pct(inst):
     raise RuntimeError("；".join(errs))
 
 
-def read_composite(html):
-    """從 index.html 取引擎算好的昨收 composite。"""
-    m = re.search(r'"composite":\s*([0-9.]+)', html)
-    if not m:
-        raise SystemExit("index.html 找不到 composite")
-    return float(m.group(1))
-
-
-# 每一區的盤前短句；區名與門檻讀 bands.json，跟首頁、個股頁同一套
-PHRASES = {
-    "遍地黃金區": "多項數據同時站在買方",
-    "機會偏多區": "多數數據偏向買方",
-    "中性區": "數據沒有明顯方向",
-    "偏熱謹慎區": "市場偏擠",
-    "過熱危險區": "樂觀情緒已經很滿",
-}
-
-
-# 低分區依引擎判斷的原因換說法（引擎 config.LOW_BAND_VARIANTS；名稱由 tests/test_bands.py 比對）
-# key＝(基本區名, 原因)；原因由 index.html 內嵌的 "band_reason" 提供（panic/hot/weak）。
-VARIANTS = {
-    ("偏熱謹慎區", "panic"): ("恐慌觀望區", "市場在怕、大盤在跌"),
-    ("過熱危險區", "panic"): ("恐慌亂流區", "恐慌還在擴散"),
-    ("偏熱謹慎區", "weak"): ("偏弱謹慎區", "買盤變少了"),
-    ("過熱危險區", "weak"): ("轉弱警戒區", "趨勢和籌碼一起轉弱"),
-}
-
-
-def read_band_reason(html):
-    """從 index.html 取引擎判斷的低分原因（panic/hot/weak）；舊頁沒有就回 None。"""
-    m = re.search(r'"band_reason":\s*"(\w+)"', html)
-    return m.group(1) if m else None
-
-
-def band_phrase(score, reason=None):
-    name = bands.band(score)["name"]
-    if (name, reason) in VARIANTS:
-        return "%s，%s" % VARIANTS[(name, reason)]
-    return f"{name}，{PHRASES[name]}" if name in PHRASES else name
-
-
-# 台指期籌碼面（外資淨未平倉）對盤前的最大影響與「滿格」口數。
-TAIFEX_CAP = 3.0
-TAIFEX_FULL = 30000   # 外資台指期淨未平倉達 ±3 萬口 ≈ 滿格 ±TAIFEX_CAP 分
-
-
-def taifex_adjust():
-    """讀 taifex.json 外資台指期淨未平倉 → 盤前籌碼修正分（偏多為正）+ 說明。
-    抓不到或資料缺就回 (0, '')。"""
-    try:
-        d = json.load(open(os.path.join(ROOT, "taifex.json"), encoding="utf-8"))
-        oi = (d.get("inst") or {}).get("foreign_net_oi")
-        if oi is None:
-            return 0.0, ""
-        adj = max(-TAIFEX_CAP, min(TAIFEX_CAP, oi / TAIFEX_FULL * TAIFEX_CAP))
-        if abs(adj) < 0.5:                       # 部位不大就不標註、不影響
-            return 0.0, ""
-        side = "偏多" if oi > 0 else "偏空"
-        return round(adj, 1), f"外資台指 {oi:+,} 口→籌碼{side} {adj:+.0f}"
-    except Exception:                            # noqa: BLE001 — 缺檔/壞檔都跳過
-        return 0.0, ""
-
-
-def compute(composite, changes, taifex_adj=0.0):
-    """changes: {canon_key: pct}。回傳 (premarket_score, delta, basis_str)。
-    score = 昨收 composite + 隔夜美股 delta + 台指籌碼修正(taifex_adj)。"""
+def compute(changes):
+    """changes: {canon_key: pct}。回傳 (隔夜加權漲跌 %, 依據字串)；缺的指標權重按比例補上。"""
     have = [k for k in INSTRUMENTS if k in changes]
     wsum = sum(INSTRUMENTS[k]["weight"] for k in have)
-    ovn = sum(INSTRUMENTS[k]["weight"] * changes[k] for k in have)
-    if wsum > 0:  # 缺指標時把權重正規化回總和，避免低估
-        ovn = ovn / wsum * sum(i["weight"] for i in INSTRUMENTS.values())
-    delta = max(-DELTA_CAP, min(DELTA_CAP, ovn * K))
-    score = int(round(max(0, min(100, composite + delta + taifex_adj))))
-    basis = " / ".join(f"{INSTRUMENTS[k]['name']} {changes[k]:+.1f}%" for k in have)
-    return score, round(delta, 1), basis
+    ovn = sum(INSTRUMENTS[k]["weight"] * changes[k] for k in have) / wsum
+    return round(ovn, 2), " / ".join(f"{INSTRUMENTS[k]['name']} {changes[k]:+.1f}%" for k in have)
 
 
-def badge_html(score, basis, reason=None):
-    phrase = band_phrase(score, reason)
+def direction(ovn):
+    return "方向不明" if abs(ovn) < FLAT else "偏多" if ovn > 0 else "偏空"
+
+
+def badge_html(ovn, basis):
+    d = direction(ovn)
+    note = ("隔夜變動太小，看不出方向。" if d == "方向不明" else
+            "過去 5 年同樣情況下，開盤方向約 84% 相同，收盤約 74%。只看方向，不是買賣訊號。")
     return (
         '<div id="premarket" style="margin:8px 0 2px;padding:7px 11px;'
         'border-radius:10px;background:rgba(47,124,196,.08);'
         'border:1px solid #d8e2ec;font-size:12.5px;'
         'line-height:1.5;color:#3f5468">'
-        f'📡 盤前預估 <b>{score}</b>・非正式 — {phrase}。<br>'
-        f'<span style="color:#5f7183">依隔夜行情估算（{basis}），'
-        '收盤後更新正式分數。</span></div>'
+        f'📡 今天開盤預估 <b>{d}</b>（隔夜 {basis}）<br>'
+        f'<span style="color:#5f7183">{note}</span></div>'
     )
 
 
@@ -198,23 +132,15 @@ def main():
         return
     if "--self-test" in sys.argv:
         html = open(INDEX, encoding="utf-8").read()
-        comp = read_composite(html)
-        changes = {"ADR": -2.24, "SEMI": -2.0, "SPX": -0.6}  # 假資料：昨晚美股收黑
-        tx_adj, tx_note = taifex_adjust()
-        score, delta, basis = compute(comp, changes, tx_adj)
-        if tx_note:
-            basis += "・" + tx_note
-        reason = read_band_reason(html)
-        out = inject(html, badge_html(score, basis, reason))
+        ovn, basis = compute({"ADR": -2.24, "SEMI": -2.0, "SPX": -0.6})  # 假資料：昨晚美股收黑
+        assert direction(ovn) == "偏空"
+        out = inject(html, badge_html(ovn, basis))
         assert out.count('id="premarket"') == 1, "注入應只有一個徽章"
-        out2 = inject(out, badge_html(score, basis, reason))   # 冪等
-        assert out2.count('id="premarket"') == 1, "重跑不應重複注入"
-        print(f"[self-test] composite={comp} → 盤前 {score}（delta {delta}）｜{basis}")
-        print("[self-test] 注入冪等 OK")
+        assert inject(out, badge_html(ovn, basis)) == out, "重跑不應重複注入"
+        print(f"[self-test] 隔夜 {ovn:+}% → {direction(ovn)}｜{basis}；注入冪等 OK")
         return
 
     html = open(INDEX, encoding="utf-8").read()
-    composite = read_composite(html)
     changes = {}
     for key, inst in INSTRUMENTS.items():
         try:
@@ -224,19 +150,14 @@ def main():
     if not changes:
         print("⚠️ 沒抓到任何隔夜行情，保持原樣不動 index.html。", file=sys.stderr)
         return
-    tx_adj, tx_note = taifex_adjust()
-    score, delta, basis = compute(composite, changes, tx_adj)
-    if tx_note:
-        basis += "・" + tx_note
-    print(f"昨收 composite={composite} → 盤前預估 {score}"
-          f"（美股 delta {delta:+}, 台指籌碼 {tx_adj:+}）｜{basis}")
-    reason = read_band_reason(html)
+    ovn, basis = compute(changes)
+    print(f"隔夜加權 {ovn:+}% → 開盤預估{direction(ovn)}｜{basis}")
     if dry:
-        print(badge_html(score, basis, reason))
+        print(badge_html(ovn, basis))
         print("\n[dry-run] 沒有改檔。")
         return
     with open(INDEX, "w", encoding="utf-8") as f:
-        f.write(inject(html, badge_html(score, basis, reason)))
+        f.write(inject(html, badge_html(ovn, basis)))
     print("已寫入 index.html ✓")
 
 

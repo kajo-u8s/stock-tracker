@@ -4,7 +4,6 @@ import subprocess
 
 import bands
 import gen_stock_pages as gsp
-import premarket_score as pm
 
 
 def _engine_config():
@@ -55,26 +54,7 @@ def test_js_zone_matches_python():
         assert "sc>=%g?" % c in js
 
 
-def test_premarket_phrases_cover_every_band():
-    for b in bands.BANDS:
-        assert pm.band_phrase(b["min"]).startswith(b["name"])
-        assert b["name"] in pm.PHRASES
-
-
-def test_premarket_low_band_variants_match_engine():
-    cfg = _engine_config()
-    if cfg is None or "LOW_BAND_VARIANTS" not in cfg:
-        import pytest
-        pytest.skip("engine-src 沒有 LOW_BAND_VARIANTS")
-    engine = {k: v[0] for k, v in cfg["LOW_BAND_VARIANTS"].items()}
-    ours = {k: v[0] for k, v in pm.VARIANTS.items()}
-    assert ours == engine
-
-
-def test_premarket_phrase_uses_reason():
-    assert pm.band_phrase(10, "panic").startswith("恐慌亂流區")
-    assert pm.band_phrase(40, "weak").startswith("偏弱謹慎區")
-    assert pm.band_phrase(10, "hot").startswith("過熱危險區")
-    assert pm.band_phrase(10).startswith("過熱危險區")
-    assert pm.read_band_reason('{"band_reason": "panic"}') == "panic"
-    assert pm.read_band_reason("<html></html>") is None
+def test_engine_percentile_is_kept():
+    import patch_site
+    s = "今天大盤 51 分，贏過最近 160 天中的 69%。"
+    assert patch_site.patch_pctl(s, "index.html")[0] == s

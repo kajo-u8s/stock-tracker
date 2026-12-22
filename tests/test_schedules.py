@@ -19,8 +19,14 @@ def test_premarket_window():
 
 def test_premarket_inject_idempotent():
     html = '<h2>進場分數 40</h2><p>x</p>'
-    once = pm.inject(html, pm.badge_html(40, "basis"))
-    assert pm.inject(once, pm.badge_html(41, "basis")).count('id="premarket"') == 1
+    once = pm.inject(html, pm.badge_html(1.0, "basis"))
+    assert pm.inject(once, pm.badge_html(-1.0, "basis")).count('id="premarket"') == 1
+
+
+def test_premarket_direction():
+    assert [pm.direction(x) for x in (0.5, 0.49, -0.49, -0.5)] == ["偏多", "方向不明", "方向不明", "偏空"]
+    assert pm.compute({"ADR": 1.0})[0] == 1.0        # 缺指標時權重補滿，不低估
+    assert "84%" not in pm.badge_html(0.1, "b") and "偏空" in pm.badge_html(-2, "b")
 
 
 def test_yahoo_drops_intraday_bar(monkeypatch):
