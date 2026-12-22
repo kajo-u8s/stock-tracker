@@ -1044,7 +1044,7 @@ _PAGE_CSS = """<style>
 body{margin:0;background:#f5f8fb;color:#17293a;font-family:"Segoe UI","Microsoft JhengHei",system-ui,sans-serif;line-height:1.6}
 .wrap{max-width:680px;margin:0 auto;padding:26px 20px 70px}
 .wrap.wide{max-width:1320px}
-h1{font-size:25px;margin:0 0 3px}.muted{color:#5f7183;font-size:13.5px}
+h1{font-size:24px;margin:0 0 2px}.section-title{font-size:15px;font-weight:700;margin:26px 0 12px;padding-left:10px;border-left:3px solid #2478c8}.muted{color:#5f7183;font-size:13.5px}
 .cardgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:16px;margin-bottom:8px}
 @media(max-width:560px){.cardgrid{grid-template-columns:1fr}.wrap{padding:20px 14px 60px}}
 .card{background:#ffffff;border:1px solid #dbe4ee;border-radius:16px;padding:18px 22px}
@@ -1279,9 +1279,10 @@ def list_table(recs, listing, esc):
     rows = "".join(
         '<tr style="border-top:1px solid #dbe4ee"><td style="padding:9px 4px"><a href="rec_stocks.html#s%s" '
         'style="font-weight:700;text-decoration:none">%s</a> <span class="muted">%s<br>%s</span></td>'
-        '<td style="text-align:right;padding:9px 4px">%+.1f%%</td><td style="text-align:right;padding:9px 4px"><b>%s</b></td></tr>'
+        '<td style="text-align:right;padding:9px 4px">%+.1f%%</td><td style="text-align:right;padding:9px 4px"><b>%s</b><br>'
+        '<button type="button" class="mb sm" data-chk="%s" aria-expanded="false" aria-label="檢查%s">檢查</button></td></tr>'
         % (esc(r["code"]), esc(r["name"]), esc(r["code"]), esc(r.get("industry") or "—"), r["near"] * 100,
-           "—" if r["ret"] is None else "%+.1f%%" % (r["ret"] * 100)) for r in recs)
+           "—" if r["ret"] is None else "%+.1f%%" % (r["ret"] * 100), esc(r["code"]), esc(r["name"])) for r in recs)
     rets = [r["ret"] for r in recs if r["ret"] is not None]
     avg = ('<div style="margin:0 0 8px">換股後平均 <b>%+.1f%%</b>，同期 0050 <b>%+.1f%%</b>。</div>'
            % (sum(rets) / len(rets) * 100, recs[0]["ret0050"] * 100)) if rets and recs[0]["ret0050"] is not None else ""
@@ -1291,7 +1292,7 @@ def list_table(recs, listing, esc):
     return ('<div class="card" style="display:block;font-size:14px;line-height:1.7">%s%s'
             '<table style="display:table;width:100%%;border-collapse:collapse;font-size:13.5px"><thead><tr class="muted">'
             '<th style="text-align:left;padding:4px">股票</th><th style="text-align:right;padding:4px">選股時離高點</th>'
-            '<th style="text-align:right;padding:4px">換股後</th></tr></thead><tbody>%s</tbody></table></div>' % (note, avg, rows))
+            '<th style="text-align:right;padding:4px">換股後</th></tr></thead><tbody id="reclist">%s</tbody></table></div>' % (note, avg, rows))
 
 
 def _rec_record_line() -> str:
@@ -1306,7 +1307,7 @@ def _rec_record_line() -> str:
     return ('<div class="muted" style="font-size:12.5px;margin:-4px 0 10px;line-height:1.6">%s'
             '<b>大多數人買 0050 就夠了</b>，這份名單給想多做功課的人。</div>'
             '<a class="card" href="rec_backtest.html" style="display:block;padding:12px 18px;margin:0 0 12px;'
-            'color:inherit;text-decoration:none">📄 <b>名單怎麼選、過去準不準：完整報告</b> →</a>' % txt)
+            'color:inherit;text-decoration:none"><b>名單怎麼選、過去準不準：完整報告</b> →</a>' % txt)
 
 
 def _page_html(title, nav_html, body, scripts):
@@ -1319,17 +1320,17 @@ def _page_html(title, nav_html, body, scripts):
 
 def _watch_html(n, gen, default_wl, nav_html):
     """搜尋＋自選頁。進頁不自動聚焦輸入框：手機鍵盤只在使用者自己點搜尋框時才出現。"""
-    body = ('<h1>搜尋・自選</h1>'
+    body = ('<h1>自選</h1>'
             '<div class="muted">每項是贏過全市場幾 %%，不給總分・%s</div>'
             '<div class="searchwrap"><input id="q" type="search" enterkeyhint="search" '
-            'placeholder="🔎 輸入代碼或名稱（共 %d 檔）" aria-label="搜尋個股" autocomplete="off"></div>'
+            'placeholder="輸入代碼或名稱（共 %d 檔）" aria-label="搜尋個股" autocomplete="off"></div>'
             '<div id="res"></div>'
-            '<h2 style="font-size:16px;margin:18px 0 8px">⭐ 我的自選 '
-            '<span class="muted" style="font-weight:400">存在這台裝置的瀏覽器裡，換手機不會同步</span></h2>'
+            '<div class="section-title">我的自選</div>'
+            '<div class="muted" style="margin:-6px 0 8px">只存在這台裝置，換手機不會同步。</div>'
             '<div id="wl"></div>'
             '<div class="muted" style="margin-top:14px">趨勢看短期均線和動能，籌碼看法人買賣和融資，便宜看股價淨值比和殖利率。這三項沒有驗證過能預測漲跌，所以不加成總分。📢 是近期法說會或重大訊息。'
             '<b>非投資建議</b>。</div>' % (gen, n))
-    return _page_html("搜尋・自選", nav_html, body, _SEARCH_JS.replace("__DEFWL__", default_wl))
+    return _page_html("自選", nav_html, body, _SEARCH_JS.replace("__DEFWL__", default_wl))
 
 
 def render_stocks_page(recommendations, watchlist, universe, hot=None, listing=None):
@@ -1340,8 +1341,7 @@ def render_stocks_page(recommendations, watchlist, universe, hot=None, listing=N
     gen = (recommendations or watchlist or [{"generated_at": ""}])[0].get("generated_at", "")
 
     def _hdr(t, sub):
-        return ('<h2 style="font-size:16px;margin:18px 0 8px">%s '
-                '<span class="muted" style="font-weight:400">%s</span></h2>' % (t, sub))
+        return ('<div class="section-title">%s</div><div class="muted" style="margin:-6px 0 10px">%s</div>' % (t, sub))
 
     uni = [{"c": x["code"], "n": x["name"], "ch": x["chips"], "v": x["val"], "tk": x.get("tech"),
             "td": x.get("tech_disp", ""), "fg": x.get("flag", ""), "ft": x.get("flagtxt", ""),
@@ -1353,30 +1353,30 @@ def render_stocks_page(recommendations, watchlist, universe, hot=None, listing=N
     ujson = json.dumps(uni, ensure_ascii=False)
     default_wl = json.dumps([str(c) for c in (getattr(cfg, "STOCK_WATCHLIST", []) or [])])
 
-    # 搜尋與自選獨立成 watch.html（分頁列的放大鏡）；這頁只留名單與回測
-    sections = ('<a class="card" href="watch.html" style="display:block;padding:12px 18px;margin:14px 0 4px;'
-                'color:inherit;text-decoration:none">🔎 <b>搜尋個股・我的自選</b> →</a>')
+    sections = heat = ""
     if hot:
         # 今日風口榜：讓「為什麼是這個題材上榜」攤在陽光下（熱度＝成員平均近4週漲幅＋法人買超）
         _hs = "｜".join("<b>%s</b> 近4週%+.0f%%（%d檔・法人%+.0f千張）"
                         % (_esc(t["theme"]), t["mom"] * 100, t["n"], t["net5"] / 1e6)
                         for t in hot)
-        sections += ('<div class="card" style="padding:12px 18px;margin:14px 0 4px;font-size:13.5px">'
-                     '🔥 <b>今日風口</b>：%s'
+        heat = ('<div class="section-title">今日風口</div><div class="card" style="padding:12px 18px;font-size:13.5px">%s'
                      '<div class="muted" style="font-size:12px;margin-top:4px">'
                      '熱度每天實算：題材成員平均近 4 週漲幅＋法人合計買超，平均漲幅 ≤+2%% 不算熱。'
                      '沒上榜的題材不是沒在追，是今天不夠熱。</div></div>' % _hs)
     if recommendations:
-        sections += _hdr("📈 強勢股觀察名單", "%s 季・每季換一次・非投資建議" % _esc(listing["quarter"].replace("Q", " 年第 ")))
+        sections += _hdr("強勢股觀察名單", "%s 季・每季換一次・非投資建議" % _esc(listing["quarter"].replace("Q", " 年第 ")))
         sections += _rec_record_line()
         sections += list_table(recommendations, listing, _esc)
 
+    import me
+    sections_top = me.block("stk", {"dd": 0, "peak": ""})     # 個股頁不看大盤的線
     body = ('<h1>個股</h1>'
-            '<div class="muted">更新 %s</div>%s'
-            '<div class="muted" style="margin-top:14px">名單＝成交金額前 100 大、近四季有獲利的上市公司裡，離一年高點最近的 20 檔。<b>非投資建議</b>。</div>'
-            % (_esc(gen), sections))
+            '<div class="muted">更新 %s</div>%s%s'
+            '<div class="muted" style="margin:10px 0 0">名單＝成交金額前 100 大、近四季有獲利的上市公司裡，離一年高點最近的 20 檔。<b>非投資建議</b>。</div>%s'
+            % (_esc(gen), sections_top, sections, heat))
 
-    html = _page_html("個股", nav("stocks", include_css=True), body, "")
+    html = _page_html("個股", nav("stocks", include_css=True), body, "").replace(
+        '<meta http-equiv="refresh" content="%d">' % getattr(cfg, "STOCKS_REFRESH_SECONDS", 3600), "")   # 填到一半不能被重新整理
     os.makedirs(cfg.OUTPUT_DIR, exist_ok=True)
     # 全市場清單外部化成 universe.json（瀏覽器/SW 快取、只抓一次）→ 個股頁 HTML 從 ~600KB 瘦回 ~40KB
     if uni:

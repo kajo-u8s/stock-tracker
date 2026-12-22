@@ -1,8 +1,10 @@
-"""個人頁：ETF 低點計畫（跌到線才買、有期限）、個股檢查與上限、手癢紀錄。
+"""「自己的紀錄」元件：首頁放 ETF 低點計畫，個股頁放買前檢查、上限與手癢紀錄。
 
-持股只存在瀏覽器（localStorage meV1），頁面本身不含任何個人資料。沒有從公開頁連過來。
+紀錄只存在瀏覽器（localStorage meV1），兩頁共用；頁面本身不含任何個人資料。
+沒有紀錄的人不會下載行情，按了按鈕才抓。me.html 是舊網址，只負責轉到首頁。
 """
 import datetime as dt
+import html
 import json
 import os
 
@@ -10,7 +12,7 @@ import config as cfg
 
 _JS = r"""<script>(function(){
 var root=document.getElementById('me');if(!root)return;
-var MK=JSON.parse(root.dataset.mk),KEY='meV1',P=null,U={},F={},E={cash:[],lots:[],l1:10,s1:50,l2:20,wait:12,cap:20,one:10,urge:[]},S,form=null,U1={},msg='';
+var MODE=root.dataset.mode,MK=JSON.parse(root.dataset.mk),KEY='meV1',P=null,U={},F={},E={cash:[],lots:[],l1:10,s1:50,l2:20,wait:12,cap:20,one:10,urge:[]},S,form=null,U1={},msg='';
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 S=Object.assign({},E,S&&typeof S==='object'?S:{});
 var WHY=['跌深了','怕跌','怕錯過','看到新聞','朋友說的'];
@@ -52,33 +54,36 @@ function b(act,t,cls,x){return '<button type="button" class="mb '+(cls||'')+'" d
 function card(h){return '<div class="card mec">'+h+'</div>'}
 function judge(u){var e=plus(u.d,91);if(e>P.w[P.w.length-1])return null;var i=wk(u.d),j=wk(e),x=ret(u.c,i,j),y=ret('0050',i,j);
 if(x==null||y==null)return null;return {x:x,y:y,ok:u.t==='buy'?x>y:x<y}}
-function today(R){var L=lines(R),li=[],title='沒事，不用動',btn='';
-var st='大盤離一年高點 −'+L.down.toFixed(0)+'%（'+md(MK.peak)+'）。';
-if(L.next)st+='再跌 '+(L.next-L.down).toFixed(0)+' 個百分點，才到你訂的 '+L.next+'% 線。';
-if(L.due>0){title='你訂的線到了';li.push('照你的計畫，這次買 <b>'+yuan(L.due)+'</b>。跌到這裡還可能再跌：1998 年以來，跌 10% 或 20% 之後，最慘都又跌了 48%。');btn=b('buy','我買了','pri')}
-else if(!L.next&&R.cash<1&&S.lots.some(function(l){return l.k}))st+='兩條線都買完了。';
-var late=S.cash.filter(function(k){return addM(k.d,S.wait)<=T}).reduce(function(t,k){return t+k.a},0),n=0;
-if(late>0){n++;li.push('有 '+yuan(late)+' 等超過 '+S.wait+' 個月了，到你訂的期限。');if(!btn)btn=b('buy','我買了','pri')}
-if(R.tot){var sh=R.s.open/R.tot*100;if(sh>S.cap){n++;li.push('個股一共占 '+sh.toFixed(0)+'%，超過你訂的 '+S.cap+'%。')}
-Object.keys(R.one).forEach(function(c){var x=R.one[c]/R.tot*100;if(x>S.one){n++;li.push(esc(name(c))+'占 '+x.toFixed(0)+'%，超過單檔上限 '+S.one+'%。')}})}
-Object.keys(R.one).forEach(function(c){if(U[c]&&U[c].fg){n++;li.push('<b>'+esc(name(c))+'</b> '+esc(U[c].fg)+(U[c].ft?'：'+esc(U[c].ft):''))}});
-var rv=S.urge.filter(function(u){return !u.seen&&judge(u)}).length;if(rv){n++;li.push('有 '+rv+' 次手癢滿三個月了，下面有答案。')}
-if(!L.due&&n)title='有 '+n+' 件事看一下';
-return card('<div class="muted">今天</div><div class="mt">'+title+'</div><div class="ml">'+st+'</div>'+li.map(function(x){return '<div class="ml">'+x+'</div>'}).join('')+(btn?'<div class="mrow2">'+btn+'</div>':''))}
+function todayEtf(R){var L=lines(R),li=[],title='還沒到，不用動',buy=false;
+if(L.next)li.push('再跌 '+Math.max(1,Math.ceil(L.next-L.down))+' 個百分點，才到你訂的 '+L.next+'% 線。');
+if(L.due>0){title='你訂的線到了';buy=true;li=['照你的計畫，這次買 <b>'+yuan(L.due)+'</b>。','跌到這裡還可能再跌：1998 年以來，跌 10% 或 20% 之後，最慘都又跌了 48%。']}
+else if(!L.next){title='不用動';li.push(R.cash<1?'等低點的錢都買完了。':'這條線該買的都買了。')}
+var late=S.cash.filter(function(k){return addM(k.d,S.wait)<=T}).reduce(function(t,k){return t+k.a},0);
+if(late>0){if(!L.due)title='等太久了';buy=true;li.push('有 '+yuan(late)+' 等超過 '+S.wait+' 個月，到你訂的期限。')}
+return '<div class="mt">'+title+'</div>'+li.map(function(x){return '<div class="ml">'+x+'</div>'}).join('')+'<div class="mrow2">'+(buy?b('buy','我買了','pri')+b('cash','放錢進來'):b('cash','放錢進來')+b('buy','我買了'))+b('rule','改計畫')+'</div>'}
+function todayStk(R){var li=[];
+if(R.tot){var sh=R.s.open/R.tot*100;if(sh>S.cap)li.push('個股一共占 '+sh.toFixed(0)+'%，超過你訂的 '+S.cap+'%。');
+Object.keys(R.one).forEach(function(c){var x=R.one[c]/R.tot*100;if(x>S.one)li.push(esc(name(c))+'占 '+x.toFixed(0)+'%，超過單檔上限 '+S.one+'%。')})}
+Object.keys(R.one).forEach(function(c){if(U[c]&&U[c].fg)li.push('<b>'+esc(name(c))+'</b> '+esc(U[c].fg)+(U[c].ft?'：'+esc(U[c].ft):''))});
+var rv=S.urge.filter(function(u){return !u.seen&&judge(u)}).length;if(rv)li.push('有 '+rv+' 次判斷滿三個月了，下面有答案。');
+return li.length?card('<div class="mt">有 '+li.length+' 件事看一下</div>'+li.map(function(x){return '<div class="ml">'+x+'</div>'}).join('')):''}
 function vs(d,t){return Math.abs(d)<0.5?'和'+t+'一樣':'<b>'+(d>=0?'比'+t+'多 ':'比'+t+'少 ')+yuan(d)+'</b>'}
 function rows(f,base,t){var h=S.lots.map(function(l,i){if(!f(l))return '';var r=tally([l],base);return '<div class="mi"><div><b>'+esc(name(l.c))+'</b> <span class="muted">'+l.d+(l.x?' → '+l.x+' 賣出':'')+(l.r&&l.r<l.d?'，錢從 '+l.r+' 開始等':'')+'</span><br>'+(r.n?vs(r.me-r.etf,t):'<span class="muted">沒有當時的價格</span>')+'</div><div>'
 +(l.x?'':b('sell','賣了','sm',' data-i="'+i+'"'))+b('del','刪','sm',' data-i="'+i+'"')+'</div></div>'}).join('');return h?'<details><summary>每一筆</summary>'+h+'</details>':''}
-function books(R){var h='<div class="mh">ETF：等低點買</div>';
-if(R.cash||R.e.n)h+='<div>'+vs(R.wait,'當初直接買')+'</div><div class="muted">還在等的錢 '+yuan(R.cash)+'，已買的現在值 '+yuan(R.e.open)+'</div>';else h+='<div class="muted">先放一筆等低點的錢，跌到線會提醒你。</div>';
-h+='<div class="muted">跌 '+S.l1+'% 買 '+S.s1+'%，跌 '+S.l2+'% 買剩下的，最多等 '+S.wait+' 個月。</div>'
-+(R.e.old?'<div class="muted">有 '+R.e.old+' 筆沒有當時的價格，沒算進去。</div>':'')
-+'<div class="mrow2">'+b('cash','放錢進來',R.cash||R.e.n?'':'pri')+b('buy','買了 ETF')+b('rule','改計畫')+'</div>';
-if(S.cash.length)h+='<details><summary>還在等的錢</summary>'+S.cash.map(function(k,i){return '<div class="mi"><div>'+yuan(k.a)+' <span class="muted">'+k.d+' 開始等</span></div>'+b('dc','刪','sm',' data-i="'+i+'"')+'</div>'}).join('')+'</details>';
-h=card(h+rows(function(l){return etf(l.c)},direct,'直接買'));
-var g='<div class="mh">個股</div>'+(R.s.n?'<div>'+vs(R.s.me-R.s.etf,'買 0050 ')+'</div><div class="muted">你 '+pc(R.s.me/R.s.cost-1)+'　同一天買 0050 '+pc(R.s.etf/R.s.cost-1)+'</div>':'<div class="muted">還沒有。想買之前，先按上面的「想買」檢查一次。</div>')
-+'<div class="muted">'+(R.tot?'個股占全部 '+(R.s.open/R.tot*100).toFixed(0)+'%，':'')+'上限 '+S.cap+'%，單檔上限 '+S.one+'%。</div>'
-+(R.s.old?'<div class="muted">有 '+R.s.old+' 筆沒有當時的價格，沒算進去。</div>':'')+'<div class="mrow2">'+b('lot','買了個股')+b('cap','改上限')+'</div>'+rows(function(l){return !etf(l.c)},vs50,'買 0050 ');
-return h+card(g)}
+function bookEtf(R){if(!R.cash&&!R.e.n&&!R.e.old)return intro();
+return card(todayEtf(R)+'<div class="mp"><div>'+vs(R.wait,'當初直接買')+'</div><div class="muted">還在等 '+yuan(R.cash)+'，已買的現在值 '+yuan(R.e.open)+'</div>'
++'<div class="muted">計畫：跌 '+S.l1+'% 買 '+S.s1+'%，跌 '+S.l2+'% 買剩下的，最多等 '+S.wait+' 個月。</div>'
++(R.e.old?'<div class="muted">有 '+R.e.old+' 筆沒有當時的價格，沒算進去。</div>':'')+'</div>'
++(S.cash.length?'<details><summary>還在等的錢</summary>'+S.cash.map(function(k,i){return '<div class="mi"><div>'+yuan(k.a)+' <span class="muted">'+k.d+' 開始等</span></div>'+b('dc','刪','sm',' data-i="'+i+'"')+'</div>'}).join('')+'</details>':'')
++rows(function(l){return etf(l.c)},direct,'直接買'))}
+function bookStk(R){return !R.s.n&&!R.s.old?'':card('<div class="mh">我的個股</div>'+(R.s.n?'<div>'+vs(R.s.me-R.s.etf,'買 0050 ')+'</div><div class="muted">你 '+pc(R.s.me/R.s.cost-1)+'　同一天買 0050 '+pc(R.s.etf/R.s.cost-1)+'</div>':'<div class="muted">買了就記一筆，看有沒有贏 0050。</div>')
++(R.s.n?'<div class="muted">占全部 '+(R.tot?R.s.open/R.tot*100:0).toFixed(0)+'%，上限 '+S.cap+'%，單檔上限 '+S.one+'%。</div>':'')
++(R.s.old?'<div class="muted">有 '+R.s.old+' 筆沒有當時的價格，沒算進去。</div>':'')+'<div class="mrow2">'+b('lot','買了個股')+(R.s.n?b('cap','改上限'):'')+'</div>'+rows(function(l){return !etf(l.c)},vs50,'買 0050 '))}
+/* 沒有紀錄時的畫面：不用先下載行情 */
+function intro(){return MODE==='etf'?card('<div class="mh">我的低點計畫</div><div class="muted">先訂好跌多少買多少，到了就告訴你該買多少，也會算等低點有沒有比直接買划算。</div><div class="mrow2">'+b('cash','開始設定','pri')+'</div>')
+:card('<div class="mh">想買或想賣？先檢查</div><div class="muted">先看它為什麼跌，再記下你的理由，三個月後告訴你對不對。</div><div class="mrow2">'+b('ut','想買','',' data-v="buy"')+b('ut','想賣','',' data-v="sell"')+b('lot','記一筆買進')+'</div>')}
+function backup(){return '<details class="mbk"><summary>備份與還原</summary><div class="muted">紀錄只存在這台裝置，不會上傳；清除瀏覽資料會一起刪掉。</div><div class="mrow2">'+(has()?b('dump','複製備份'):'')+b('load','還原備份')+'</div></details>'}
+function has(){return ['cash','lots','urge','plan'].some(function(k){return Array.isArray(S[k])&&S[k].length})}
 /* 個股為什麼跌：只列事實，不下買賣結論 */
 function check(c,R){var n=P.w.length-1,s=P.s[c],i=Math.max(0,n-52,s[1]),m=i,k;for(k=i;k<=n;k++)if(val(c,k)>=val(c,m))m=k;
 var x=ret(c,m,n),y=ret('0050',m,n),f=F[c]||{},o=[],q=R.tot?(R.one[c]||0)/R.tot*100:0;
@@ -87,15 +92,15 @@ if(f.yoy!=null)o.push('最近一個月營收年增 '+pc(f.yoy/100)+(f.cyoy!=null
 if(U[c]&&U[c].fg)o.push(esc(U[c].fg)+(U[c].ft?'：'+esc(U[c].ft):''));
 if(q)o.push('你手上已經有 '+q.toFixed(0)+'%，單檔上限 '+S.one+'%。');
 return '<div class="mk"><b>'+esc(name(c))+'為什麼跌？</b>'+o.map(function(t){return '<div class="ml">'+t+'</div>'}).join('')+'<div class="muted">個股跌深不一定會回來。說不出為什麼跌，就先不要買。</div></div>'}
-function urges(R){var h='<div class="mh">手癢了？先記下來</div>';
-if(!U1.t)h+='<div class="mrow2">'+b('ut','想買','',' data-v="buy"')+b('ut','想賣','',' data-v="sell"')+'</div>';
+function urges(R){var h='<div class="mh">想買或想賣？先檢查</div>';
+if(!U1.t)h+='<div class="mrow2">'+b('ut','想買','',' data-v="buy"')+b('ut','想賣','',' data-v="sell"')+(R.s.n||R.s.old?'':b('lot','記一筆買進'))+'</div>';
 else if(!U1.c){var cs={};S.lots.forEach(function(l){if(!l.x)cs[l.c]=1});if(U1.t==='buy')cs['0050']=1;
 h+='<div class="muted">想'+(U1.t==='buy'?'買':'賣')+'哪一檔？</div><div class="mrow2">'+Object.keys(cs).map(function(c){return b('uc',esc(name(c)),'',' data-v="'+esc(c)+'"')}).join('')+b('uo','其他')+b('ux','取消')+'</div>'
 +(U1.o?'<div class="mf"><label>代碼或名稱<input id="uq" autocomplete="off"></label>'+b('uq','下一步','pri')+'</div>':'')}
 else h+=(U1.t==='buy'&&!etf(U1.c)?check(U1.c,R):'')+'<div class="muted">想'+(U1.t==='buy'?'買':'賣')+esc(name(U1.c))+'，因為？</div><div class="mrow2">'+WHY.filter(function(w){return w!==(U1.t==='buy'?'怕跌':'跌深了')}).map(function(w){return b('uw',w,'',' data-v="'+w+'"')}).join('')+b('ux','取消')+'</div>';
 var done=[],wait=[];S.urge.forEach(function(u,i){var j=judge(u);(j?done:wait).push([u,j,i])});
 if(done.length){var g={};done.forEach(function(x){var k=g[x[0].w]=g[x[0].w]||[0,0];k[0]++;if(x[1].ok)k[1]++});
-h+='<div class="mp"><div class="mh">你的手癢準不準</div>'+Object.keys(g).map(function(k){return '<div>'+esc(k)+'：'+g[k][0]+' 次，對 '+g[k][1]+' 次</div>'}).join('')+'</div>'}
+h+='<div class="mp"><div class="mh">你的判斷準不準</div>'+Object.keys(g).map(function(k){return '<div>'+esc(k)+'：'+g[k][0]+' 次，對 '+g[k][1]+' 次</div>'}).join('')+'</div>'}
 var all=done.reverse().map(function(x){var u=x[0],j=x[1];return '<div class="mi"><div><b>'+(j.ok?'想對了':'想錯了')+'</b> 想'+(u.t==='buy'?'買':'賣')+esc(name(u.c))+'<span class="muted">（'+esc(u.w)+'）<br>'+u.d+' 起三個月 '+pc(j.x)+'，0050 '+pc(j.y)+'</span></div>'+b('ud','刪','sm',' data-i="'+x[2]+'"')+'</div>'})
 .concat(wait.reverse().map(function(x){var u=x[0];return '<div class="mi"><div>想'+(u.t==='buy'?'買':'賣')+esc(name(u.c))+'<span class="muted">（'+esc(u.w)+'）<br>'+u.d+' 記的，'+plus(u.d,91)+' 之後看答案</span></div>'+b('ud','刪','sm',' data-i="'+x[2]+'"')+'</div>'}));
 if(all.length)h+='<details'+(done.some(function(x){return !x[0].seen})?' open':'')+'><summary>全部紀錄</summary>'+all.join('')+'</details>';
@@ -132,11 +137,12 @@ if(form.k==='sell'){d=v(1);if(!d||d<S.lots[form.i].d||d>T)return bad('賣出日�
 if(form.k==='cap'){a=num(v(1));c=num(v(2));if(v(1)===''||v(2)===''||!(a>=0&&a<=100&&c>=0&&c<=100))return bad('請填 0 到 100。');S.cap=a;S.one=c}
 if(form.k==='load'){try{var o=JSON.parse(v(1));if(!o||!Array.isArray(o.lots))throw 0;S=clean(o)}catch(e){return bad('這不是備份文字。')}}
 form=null;save();draw()}
-function draw(){var R=sum();
-root.innerHTML=(msg?'<div class="card mec" role="status">'+msg+'</div>':'')+today(R)+formHtml()+urges(R)+books(R)
-+'<div class="mrow2">'+b('dump','複製備份')+b('load','還原備份')+'</div>';
-S.urge.forEach(function(u){if(judge(u))u.seen=1})}
-root.addEventListener('click',function(e){var t=e.target.closest('[data-act]');if(!t)return;var a=t.dataset.act,v=t.dataset.v,i=+t.dataset.i;msg='';
+function draw(){var R=P&&sum(),m=msg?'<div class="card mec" role="status">'+msg+'</div>':'';
+root.innerHTML=m+(!P?intro():MODE==='etf'?(form&&!R.cash&&!R.e.n?'':bookEtf(R))+formHtml():todayStk(R)+urges(R)+formHtml()+bookStk(R))+backup();
+if(P&&MODE==='stk')S.urge.forEach(function(u){if(judge(u))u.seen=1})}
+root.addEventListener('click',function(e){var t=e.target.closest('[data-act]');if(!t||t.disabled)return;
+if(P)return act(t);t.disabled=true;t.textContent='讀取行情中…';load(function(){act(t)})});
+function act(t){var a=t.dataset.act,v=t.dataset.v,i=+t.dataset.i;msg='';
 if(a==='ok')return submit();
 if(a==='no')form=null;
 if(a==='cash'||a==='rule'||a==='buy'||a==='lot'||a==='cap'||a==='load'||a==='sell')form={k:a,i:i};
@@ -147,14 +153,26 @@ if(a==='ut')U1={t:v};if(a==='uc')U1.c=v;if(a==='uo')U1.o=1;if(a==='ux')U1={};
 if(a==='uq'){var c=find(document.getElementById('uq').value);if(c)U1.c=c;else msg='找不到這檔，請填代碼。'}
 if(a==='uw'){S.urge.push({t:U1.t,c:U1.c,d:T,w:v});U1={};msg='記下了，今天先別動。'+md(plus(T,91))+'之後告訴你對不對。'}
 if(a==='dump'){navigator.clipboard.writeText(JSON.stringify(S)).then(function(){t.textContent='已複製，貼到備忘錄存著'},function(){t.textContent='複製失敗'});return}
-save();draw();if(form){var f=document.getElementById('mform');if(f)f.scrollIntoView({block:'center'})}else if(msg)scrollTo(0,0)});
+save();draw();var f=document.getElementById(form?'mform':'me');if(form||msg)f.scrollIntoView({block:form?'center':'start',behavior:'smooth'})}
 function get(u){return fetch(u).then(function(r){if(!r.ok)throw 0;return r.json()})}
-function start(){root.innerHTML='<div class="muted">讀取行情中…</div>';
-Promise.all([get('prices.json'),get('universe.json').catch(function(){return []}),get('fundamentals.json').catch(function(){return {}})]).then(function(r){P=r[0];F=r[2].rows||{};
+function load(then){function ok(r){window.__meD=r;P=r[0];F=r[2].rows||{};r[1].forEach(function(x){U[x.c]=x});
 if(S.plan)try{localStorage.setItem('meV1old',localStorage.getItem(KEY))}catch(e){}
-r[1].forEach(function(x){U[x.c]=x});S=clean(S);draw();save()},
-function(){root.innerHTML='<div>行情讀取失敗，紀錄還在。</div>'+b('retry','再試一次');root.querySelector('button').onclick=start})}
-start();if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
+S=clean(S);save();then()}
+if(window.__meD)return ok(window.__meD);
+Promise.all([get('prices.json'),get('universe.json').catch(function(){return []}),get('fundamentals.json').catch(function(){return {}})]).then(ok,
+function(){root.innerHTML='<div class="card mec">行情讀取失敗，紀錄還在。<div class="mrow2"><button type="button" class="mb">再試一次</button></div></div>';root.querySelector('button').onclick=function(){load(then)}})}
+/* 名單每一列的「檢查」：在那一列下面展開，不用捲來捲去 */
+/* 名單在這支程式後面，直接開頁時要等整頁讀完才找得到 */
+function bindList(){var list=document.getElementById('reclist');if(list)list.addEventListener('click',function(e){var t=e.target.closest('button');if(!t)return;var tr=t.closest('tr'),c;
+if(t.dataset.chk){c=t.dataset.chk;var n=tr.nextElementSibling;if(n&&n.className==='mchk'){n.remove();t.textContent='檢查';t.setAttribute('aria-expanded','false');return}
+t.textContent='讀取中…';var show=function(){draw();if(!P.s[c]){t.textContent='查不到';return}var x=document.createElement('tr');x.className='mchk';x.innerHTML='<td colspan="3">'+check(c,sum())+'<div class="muted">想買的話，為什麼？</div><div class="mrow2">'
++WHY.filter(function(w){return w!=='怕跌'}).map(function(w){return '<button type="button" class="mb" data-why="'+w+'" data-c="'+c+'">'+w+'</button>'}).join('')+'</div></td>';tr.after(x);t.textContent='收起';t.setAttribute('aria-expanded','true')};
+if(P)show();else load(show)}
+if(t.dataset.why){S.urge.push({t:'buy',c:t.dataset.c,d:T,w:t.dataset.why});save();draw();t.closest('td').innerHTML='<div class="mk">記下了，今天先別動。'+md(plus(T,91))+'之後，在上面的「全部紀錄」看答案。</div>'}})}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bindList);else bindList();
+/* 開著超過一小時就換新資料；填到一半不動 */
+setTimeout(function again(){if(!document.contains(root))return;if(form||U1.t||document.querySelector('.mchk'))return void setTimeout(again,60000);location.reload()},3600000);
+if(has()){root.innerHTML='<div class="card mec muted">讀取你的紀錄中…</div>';load(draw);if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}else draw();
 })();</script>"""
 
 _CSS = """<style>.mec{display:block;padding:16px 18px;margin:14px 0;line-height:1.65}.mt{font-size:26px;font-weight:800;margin:2px 0 6px}
@@ -164,7 +182,7 @@ _CSS = """<style>.mec{display:block;padding:16px 18px;margin:14px 0;line-height:
 .mi{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-top:1px solid rgba(120,140,170,.22);font-size:14px}.mi>div:last-child{white-space:nowrap}
 .mec details{margin-top:8px}.mec summary{min-height:44px;display:list-item;line-height:44px;font-size:14px}
 .mf label{display:block;font-size:13px;margin:8px 0}.mf input,.mf textarea{display:block;width:100%;box-sizing:border-box;min-height:44px;margin-top:3px;padding:8px 10px;font-size:16px;border:1px solid #cfdbe7;border-radius:10px;background:#fff;color:inherit}
-.mk{padding:12px 14px;margin:8px 0;border-radius:12px;background:rgba(47,124,196,.08)}.me2{color:#b3261e;font-size:14px;font-weight:700}</style>"""
+.mk{padding:12px 14px;margin:8px 0;border-radius:12px;background:rgba(47,124,196,.08)}.mbk{margin:-4px 4px 10px}.mbk summary{min-height:44px;line-height:44px;font-size:13px;color:#5b6d80}.mchk td{padding:0 0 12px}.me2{color:#b3261e;font-size:14px;font-weight:700}</style>"""
 
 
 def market(yh):
@@ -172,29 +190,57 @@ def market(yh):
     h = (yh or {}).get("twii") or {}
     px = [(t, p) for t, p in zip(h.get("timestamps") or [], h.get("close") or [], strict=False) if p][-252:]
     if len(px) < 252:
-        raise ValueError("加權指數資料不足，個人頁沿用上一版")
+        raise ValueError("加權指數資料不足")
     top = max(px, key=lambda x: x[1])
     return {"dd": round(px[-1][1] / top[1] - 1, 4),
             "peak": dt.datetime.fromtimestamp(top[0], dt.timezone.utc).date().isoformat()}
 
 
-def page(mk) -> str:
-    import html as h
-
-    import stock
-    from dashboard import nav, with_pwa
-    adv = h.escape(json.dumps(mk), quote=True)
-    body = (_CSS + '<h1>我的</h1><div id="me" data-mk="%s"></div>'
-            '<div class="muted" style="margin-top:12px;line-height:1.7">紀錄只存在這台裝置，不會上傳。清除瀏覽資料會一起刪掉，記得偶爾備份。'
-            '用每週收盤價估算，含息，沒扣手續費和稅；手癢對不對，是看之後三個月有沒有贏 0050。</div>' % adv)
-    out = with_pwa(stock._page_html("我的", nav("", include_css=True), body, _JS))
-    out = out.replace('class="wrap wide"', 'class="wrap"').replace("</head>", '<meta name="robots" content="noindex"></head>', 1)
-    # 不掛 manifest：加到主畫面時才會打開這一頁，而不是首頁
-    out = out.replace('<link rel="manifest" href="manifest.webmanifest">', "")
-    return out.replace('<meta http-equiv="refresh" content="%d">' % getattr(cfg, "STOCKS_REFRESH_SECONDS", 3600), "")
+def etf_lows():
+    """ETF 離一年高點多遠（還原價）；上市未滿一年就從上市算起。抓不到的略過。"""
+    import list_rule
+    import sources as src
+    out = []
+    for code in ("0050", "009816"):
+        h = src.yahoo_history(code + ".TW", rng="1y")
+        px = [p for p in list_rule.clean((h or {}).get("adjclose") or []) if p]
+        if len(px) > 20:
+            out.append({"c": code, "dd": round(px[-1] / max(px) - 1, 4)})
+    return out
 
 
-def render(yh) -> None:
-    html = page(market(yh))
+def block(mode, mk) -> str:
+    """mode：etf＝首頁低點計畫；stk＝個股頁買前檢查。"""
+    adv = html.escape(json.dumps(mk), quote=True)
+    return _CSS + '<div id="me" data-mode="%s" data-mk="%s"></div>' % (mode, adv) + _JS
+
+
+def low_card(mk) -> str:
+    """首頁第一張卡：大盤和 ETF 離高點多遠。只描述，不說現在是不是低點。"""
+    peak = dt.date.fromisoformat(mk["peak"])
+    etf = "，".join("%s 離高點 <b>%s</b>" % (x["c"], _pct(x["dd"])) for x in mk.get("etf") or [])
+    return ('<div class="card" id="low" style="display:block;margin:10px 0 14px">'
+            '<div style="font-size:12.5px;color:var(--muted)">大盤離一年高點</div>'
+            '<div style="font-size:34px;font-weight:800;line-height:1.3;color:var(--accent)">%s</div>'
+            '<div style="font-size:13.5px;line-height:1.7">高點在 %d 月 %d 日。%s</div>'
+            '<details style="margin-top:6px;font-size:13.5px;line-height:1.7"><summary style="min-height:44px;line-height:44px;'
+            'color:var(--accent);font-weight:700">等低點划算嗎？</summary>%s</details></div>'
+            % (_pct(mk["dd"]), peak.month, peak.day, etf + "。" if etf else "", DIP_NOTE))
+
+
+def _pct(x):
+    return "0%" if abs(x) < 0.0005 else "%s%.1f%%" % ("−" if x < 0 else "+", abs(x) * 100)
+
+
+# dip_check.py 的結果（算到 2026-12-22）；重跑後要一起改
+DIP_NOTE = ("多半不划算。2010 年以後的 0050，每次看 5 年：等跌 10% 才買，沒有一次贏過每月直接買；"
+            "等跌 20% 才買，贏的機會 18%，通常少 3.3%。用 1998 年以後的加權指數算，等跌 20% 有 68% 會贏，但沒算等待時少領的配息。"
+            "所以要等的話，記得訂期限。")
+
+
+def render() -> None:
+    """舊網址轉到首頁；同一個網站，填過的紀錄會留著。"""
     with open(os.path.join(cfg.OUTPUT_DIR, "me.html"), "w", encoding="utf-8") as f:
-        f.write(html)
+        f.write('<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="robots" content="noindex">'
+                '<meta http-equiv="refresh" content="0;url=index.html"><title>Stock Tracker</title></head>'
+                '<body><a href="index.html">前往首頁</a></body></html>')

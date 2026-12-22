@@ -296,7 +296,7 @@ GLASS_SVG = ('<svg width="0" height="0" style="position:absolute;pointer-events:
 def nav(active="", include_css=False):
     """底部分頁列（iOS 風格）。消息＝首頁。回測收進大盤子頁，不在主分頁。
     active ∈ news/index/stocks（在回測頁傳 index，視為大盤子頁）。"""
-    tabs = [("index.html", "index", "📊", "今天"), ("stocks.html", "stocks", "📈", "個股"),
+    tabs = [("index.html", "index", "📊", "ETF"), ("stocks.html", "stocks", "📈", "個股"),
             ("perspectives.html", "debate", "🗣️", "觀點"), ("news.html", "news", "📰", "消息")]
     items = "".join('<a class="tab%s" href="%s"><span class="ic">%s</span><span>%s</span></a>'
                     % (" on" if k == active else "", href, ic, lb) for href, k, ic, lb in tabs)
@@ -484,7 +484,7 @@ def render(result: Dict, indicators: List[Dict], score_history: List, meta: Dict
     parts.append(nav("index", include_css=True))
     parts.append('<div class="wrap">')
 
-    parts.append('<h1>今天</h1>')
+    parts.append('<h1>ETF 挑低點</h1>')
     parts.append('<div class="sub">資料時間：%s　｜　每天開盤前自動更新・非投資建議</div>'
                  % _esc(meta.get("generated_at", "")))
 
@@ -493,11 +493,16 @@ def render(result: Dict, indicators: List[Dict], score_history: List, meta: Dict
         parts.append('<div class="warn">部分資料源本次無法取得，已自動跳過並重新分配權重：%s</div>'
                      % _esc("、".join(failed)))
 
-    # ① 今天怎麼做：永遠定額照扣（docs/FROZEN_RULES.md）
+    # ① ETF 離高點多遠＋自己的低點計畫；② 定期定額的人：永遠照扣（docs/FROZEN_RULES.md）
+    low = result.get("low")
+    if low:
+        import me
+        parts[0] = parts[0].replace('<meta http-equiv="refresh" content="%d">' % REFRESH_SECONDS, "")  # 元件自己會換新，填到一半不動
+        parts.append(me.low_card(low) + me.block("etf", low))
     adv = result.get("advice") or {"action": "定額照扣", "why": "", "mult": 1.0}
-    parts.append('<div class="card" id="advice" style="grid-template-columns:1fr;margin:10px 0 14px">'
-                 '<div style="font-size:12.5px;color:var(--muted)">今天怎麼做</div>'
-                 '<div style="font-size:26px;font-weight:800;margin:4px 0 6px;color:var(--accent)">%s</div>'
+    parts.append('<div class="card" id="advice" style="display:block;margin:10px 0 14px">'
+                 '<div style="font-size:12.5px;color:var(--muted)">有在定期定額的話</div>'
+                 '<div style="font-size:18px;font-weight:800;margin:2px 0 4px">%s</div>'
                  '<div style="font-size:13.5px;line-height:1.7">%s</div></div>'
                  % (_esc(adv.get("action", "")), _esc(adv.get("why", ""))))
 

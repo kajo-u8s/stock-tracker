@@ -441,11 +441,12 @@ def run(open_browser=False):
         mine.render()
     except Exception as e:                         # noqa: BLE001
         log("說法頁產生略過：%s" % str(e)[:120])
-    try:
+    try:                                           # 首頁「ETF 挑低點」；抓不到就只顯示照扣
         import me
-        me.render(yh)
+        me.render()
+        result["low"] = dict(me.market(yh), etf=me.etf_lows())
     except Exception as e:                         # noqa: BLE001
-        log("個人頁略過：%s" % str(e)[:120])
+        log("ETF 低點略過：%s" % str(e)[:120])
     result["claim"] = claims_page.featured(claim_items) if claim_items else None
 
     html = dashboard.render(result, indicators, score_history, meta,

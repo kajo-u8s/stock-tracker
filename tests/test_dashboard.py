@@ -24,8 +24,10 @@ def _fake():
 def test_home_leads_with_advice():
     r, i, m = _fake()
     html = dashboard.render(r, i, [], m)
-    assert "今天怎麼做" in html and "定額照扣" in html
-    assert html.index("今天怎麼做") < html.index("<h2>市場溫度")
+    assert 'id="low"' not in html                    # 沒有大盤資料就只剩照扣
+    r["low"] = {"dd": -0.2239, "peak": "2026-10-06", "etf": []}
+    html = dashboard.render(r, i, [], m)
+    assert html.index('id="low"') < html.index('id="me"') < html.index("定額照扣") < html.index("<h2>市場溫度")
 
 
 def test_home_has_no_pillar_cards_or_multiplier():
@@ -56,4 +58,4 @@ def test_home_shows_claim_of_the_week_and_mine():
     assert 'href="mine.html"' in dashboard.render(r, i, [], m)
     r["claim"] = {"id": "ma20", "q": "跌破月線就該賣？", "v": "不成立", "a": "照做每年 4.8%。"}
     h = dashboard.render(r, i, [], m)
-    assert 'href="claims.html#ma20"' in h and h.index("今天怎麼做") < h.index("本週驗證") < h.index("<h2>市場溫度")
+    assert 'href="claims.html#ma20"' in h and h.index('id="advice"') < h.index("本週驗證") < h.index("<h2>市場溫度")
