@@ -117,7 +117,7 @@ def publish_site() -> str:
     for fn, msg in (("backtest.html", "update backtest"), ("details.html", "update details"),
                     ("stocks.html", "update stocks"),
                     ("watch.html", "update watch"),
-                    ("claims.html", "update claims"), ("mine.html", "update mine"),
+                    ("claims.html", "update claims"), ("mine.html", "update mine"), ("me.html", "update me"),
                     ("prices.json", "update prices"),
                     ("universe.json", "update universe"),
                     ("news.html", "update news"), ("threads.html", "update threads"),
