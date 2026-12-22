@@ -436,13 +436,16 @@ def run(open_browser=False):
     claim_items = []
     try:
         import claims_page
-        import me
         import mine
         claim_items = claims_page.render()
         mine.render()
-        me.render(result["advice"])
     except Exception as e:                         # noqa: BLE001
         log("說法頁產生略過：%s" % str(e)[:120])
+    try:
+        import me
+        me.render(yh)
+    except Exception as e:                         # noqa: BLE001
+        log("個人頁略過：%s" % str(e)[:120])
     result["claim"] = claims_page.featured(claim_items) if claim_items else None
 
     html = dashboard.render(result, indicators, score_history, meta,
