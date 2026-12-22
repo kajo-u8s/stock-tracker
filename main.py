@@ -462,7 +462,7 @@ def run(open_browser=False):
         log("（略過的來源：%s）" % "、".join(failed))
     log("儀表板：%s" % cfg.OUTPUT_HTML)
 
-    # 個股推薦追蹤 & 歷史模擬回測（結果存成 JSON，由 stocks.html 直接內嵌）
+    # 個股推薦追蹤＋名單邏輯報告＋每檔報告
     try:
         import rec_tracker
         if recs:
@@ -473,19 +473,9 @@ def run(open_browser=False):
         if updated:
             log("推薦追蹤：補填 %d 筆報酬" % updated)
         if recs:
-            log("推薦個股歷史模擬中（%d 檔）…" % len(recs))
-            sim = rec_tracker.simulate_history(recs, n_sim=max(len(recs), 8))
-            hist = rec_tracker.load_history()
-            rec_tracker.save_summary(sim, hist)
-            log("個股回測摘要已存：data/rec_summary.json（將內嵌於個股頁）")
-            # 重跑個股頁讓內嵌生效
-            if shared is not None and recs:
-                try:
-                    import stock
-                    stock.render_stocks_page(recs, sres, universe, hot=hot5)
-                    log("個股頁已重新產生（含回測內嵌）")
-                except Exception as ee:
-                    log("個股頁重產失敗：%s" % str(ee)[:120])
+            import rec_report
+            rec_report.render(recs)
+            log("名單報告與個股報告已產生：output/rec_backtest.html、rec_stocks.html")
     except Exception as e:
         log("個股推薦回測略過：%s" % str(e)[:160])
 

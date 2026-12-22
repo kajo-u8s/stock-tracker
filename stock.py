@@ -684,6 +684,9 @@ def _yahoo_2y(code):
 RANK_FACTORS = [("dd", +1)]   # 推薦排序因子：(特徵, +1 越大越好 / -1 越小越好)。長線版只看近 52 週高
 
 
+LAST_FUNNEL = {}   # 最近一次 recommend() 各關剩幾檔（名單報告用）
+
+
 def _rank_feats(hist):
     """推薦排序特徵（只用到最新一根收盤為止；rank_backtest 也呼叫這支，確保回測＝線上）。
     dd    = 距 252 日最高收盤的跌幅（0＝在高點；越接近 0 越好）
@@ -762,6 +765,7 @@ def recommend(env, shared, universe, n=None):
         return out
 
     codes = pool(require_theme)
+    n_pool = len(codes)
     if not codes and require_theme:        # 題材篩完沒東西就放寬，避免空清單
         codes = pool(False)
 
@@ -771,6 +775,7 @@ def recommend(env, shared, universe, n=None):
         f = _rank_feats(hist) if hist else None
         if _rank_ok(f):
             ok.append((code, f))
+    LAST_FUNNEL.update(universe=len(universe or []), pool=n_pool, ok=len(ok))
     scores = _rank_scores([f for _, f in ok])
     cand = sorted(zip(scores, ok), key=lambda x: -x[0])
 
@@ -784,6 +789,8 @@ def recommend(env, shared, universe, n=None):
         r["hot_theme"] = next((t for t in tmap.get(code, []) if t in hot_names), None)
         r.update({k: f[k] for k in ("mom20", "m6_1", "vol", "dd")})
         r["_rk"] = rk
+        r["net5"] = shared["net5"].get(code, 0)
+        r["margin_today"] = (margin.get(code) or {}).get("margin_today") or 0
         picks.append(r)
     return picks
 
@@ -979,7 +986,7 @@ def analyze(code_input):
     return r
 
 
-def _card_html(r, esc):
+def _card_html(r, esc, report=False):
     rows = "".join(
         '<div class="row"><div><b>%s</b> <span class="muted">%d%%</span><br>'
         '<span class="muted" style="font-size:12px">%s</span></div>'
@@ -1016,9 +1023,11 @@ def _card_html(r, esc):
                       % (json.dumps(kl, separators=(",", ":")).replace("'", "&#39;"), len(kl["rows"])))
     return ('<div class="card"><h2>%s <span class="muted">%s ・ 收 %.2f</span>'
             '<span class="score %s">%.1f</span></h2>'
-            '<div class="muted" style="margin:-2px 0 4px">進場 %s</div>%s%s%s%s%s%s</div>'
+            '<div class="muted" style="margin:-2px 0 4px">進場 %s</div>%s%s%s%s%s%s%s</div>'
             % (esc(r["name"]), esc(r["code"]), r["price"], r["light"], r["score"],
-               esc(r["band"]), flag_html, tag_html, kline_html, rows, verdict, exit_html))
+               esc(r["band"]), flag_html, tag_html, kline_html, rows, verdict, exit_html,
+               ('<a href="rec_stocks.html#s%s" style="display:block;margin-top:10px;font-weight:700;'
+                'text-decoration:none">📄 看這檔的完整報告 →</a>' % esc(r["code"])) if report else ""))
 
 
 _PAGE_CSS = """<style>
@@ -1256,147 +1265,20 @@ fetch('universe.json').then(function(r){if(!r.ok)throw 0;return r.json();}).then
 </script>"""
 
 
-def _embed_rec_backtest(s, esc):
-    """把 rec_tracker 的 summary 渲染成內嵌區塊（不用另外點連結）。"""
-    def pct(v):
-        return "—" if v is None else ("%+.1f%%" % (v*100))
-    def color(v):
-        # 台股慣例：上漲(正)=紅、下跌(負)=綠
-        return "" if v is None else ("color:#ea5455" if v >= 0 else "color:#28c76f")
-
-    parts = ['<h2 style="font-size:16px;margin:18px 0 8px">📊 推薦回測 '
-             '<span class="muted" style="font-weight:400">歷史模擬 + 即時追蹤・非投資建議</span></h2>']
-
-    # 綜合績效（一張大卡，跑贏/跑輸一眼看到）
-    n = s.get("n_sim", 0)
-    if n:
-        avg3 = s.get("avg3"); avg6 = s.get("avg6")
-        br3 = s.get("bench3"); br6 = s.get("bench6")
-        wr3 = s.get("win_rate3"); wr6 = s.get("win_rate6")
-        a3 = (avg3 - br3) if (avg3 is not None and br3 is not None) else None
-        a6 = (avg6 - br6) if (avg6 is not None and br6 is not None) else None
-        alphas = [x for x in (a3, a6) if x is not None]
-        if alphas:
-            avg_alpha = sum(alphas) / len(alphas)
-            if avg_alpha > 0.01:
-                verdict, vc = "整體跑贏大盤 👍", "#ea5455"   # 跑贏(正)=紅
-            elif avg_alpha < -0.01:
-                verdict, vc = "整體跑輸大盤 👎", "#28c76f"   # 跑輸(負)=綠
-            else:
-                verdict, vc = "整體與大盤相當", "#f6a821"
-        else:
-            avg_alpha = None; verdict, vc = "資料不足", "#5f7183"
-
-        def wpct(w):
-            return "—" if w is None else ("%.0f%%" % (w * 100))
-
-        parts.append('<div class="card" style="border:1.5px solid %s;margin-bottom:12px">' % vc)
-        parts.append('<div style="font-size:13px;color:#5f7183">綜合績效（歷史模擬・Proxy）</div>')
-        parts.append('<div style="font-size:26px;font-weight:800;margin:4px 0;color:%s">%s</div>' % (vc, verdict))
-        if avg_alpha is not None:
-            parts.append('<div style="font-size:15px;font-weight:600;%s">平均超額報酬 %s（推薦股 vs 0050）</div>'
-                         % (color(avg_alpha), pct(avg_alpha)))
-        parts.append('<table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:10px">'
-                     '<thead><tr style="color:#5f7183">'
-                     '<th style="text-align:left;padding:5px 4px">持有期</th>'
-                     '<th style="text-align:right">推薦股平均</th>'
-                     '<th style="text-align:right">0050 同期</th>'
-                     '<th style="text-align:right">超額</th>'
-                     '<th style="text-align:right">勝率</th></tr></thead><tbody>')
-        for label, av, br, al, wr in [("3 個月", avg3, br3, a3, wr3), ("6 個月", avg6, br6, a6, wr6)]:
-            parts.append('<tr style="border-top:1px solid #dbe4ee">'
-                         '<td style="padding:5px 4px">%s</td>'
-                         '<td style="text-align:right;%s">%s</td>'
-                         '<td style="text-align:right;color:#5f7183">%s</td>'
-                         '<td style="text-align:right;font-weight:700;%s">%s</td>'
-                         '<td style="text-align:right">%s</td></tr>'
-                         % (label, color(av), pct(av), pct(br), color(al), pct(al), wpct(wr)))
-        parts.append('</tbody></table>')
-        parts.append('<div style="font-size:11.5px;color:#7c8aa0;margin-top:8px">⚠️ Proxy 模擬：假設「過去也會推薦同一批股」'
-                     '才成立（存倖偏差使結果偏樂觀）；真實準確率以下方「即時追蹤」累積為準。'
-                     '台股慣例紅=漲、綠=跌。非投資建議。</div>')
-        parts.append('</div>')
-
-    # 個股明細表
-    results = s.get("results", [])
-    if results:
-        # 按 3 個月模擬報酬排序，None 排最後
-        results_sorted = sorted(results, key=lambda r: (r.get("ret3m") is None, -(r.get("ret3m") or -99)))
-        parts.append('<div class="card" style="margin-bottom:14px"><h2 style="font-size:15px;margin-bottom:8px">'
-                     '推薦個股模擬明細（今日推薦的 %d 檔）</h2>' % n)
-        parts.append('<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px">'
-                     '<thead><tr style="color:#5f7183;border-bottom:1px solid #dbe4ee">'
-                     '<th style="text-align:left;padding:6px 4px">代碼</th>'
-                     '<th style="text-align:left">名稱</th>'
-                     '<th style="text-align:right">今日分數</th>'
-                     '<th style="text-align:right">3M 模擬</th>'
-                     '<th style="text-align:right">6M 模擬</th>'
-                     '<th style="text-align:left;padding-left:8px">題材</th></tr></thead><tbody>')
-        for r in results_sorted:
-            v3 = r.get("ret3m"); v6 = r.get("ret6m")
-            parts.append('<tr style="border-bottom:1px solid rgba(255,255,255,.05)">'
-                         '<td style="padding:6px 4px;font-weight:700">%s</td>'
-                         '<td>%s</td>'
-                         '<td style="text-align:right">%.1f</td>'
-                         '<td style="text-align:right;%s">%s</td>'
-                         '<td style="text-align:right;%s">%s</td>'
-                         '<td style="color:#5f7183;padding-left:8px">%s</td></tr>'
-                         % (esc(r["code"]), esc(r["name"]), r["score"],
-                            color(v3), pct(v3), color(v6), pct(v6), esc(r.get("themes",""))))
-        parts.append('</tbody></table></div></div>')
-
-    # 即時追蹤
-    tracked = s.get("tracked", [])
-    n_hist = s.get("n_total_history", 0)
-    if tracked:
-        parts.append('<div class="card"><h2 style="font-size:15px;margin-bottom:8px">'
-                     '即時追蹤（已滿 20 交易日的真實報酬・%d 筆）</h2>' % len(tracked))
-        parts.append('<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px">'
-                     '<thead><tr style="color:#5f7183;border-bottom:1px solid #dbe4ee">'
-                     '<th style="text-align:left;padding:6px 4px">推薦日</th>'
-                     '<th style="text-align:left">代碼</th>'
-                     '<th style="text-align:left">名稱</th>'
-                     '<th style="text-align:right">分數</th>'
-                     '<th style="text-align:right">20日報酬</th>'
-                     '<th style="text-align:right">0050同期</th>'
-                     '<th style="text-align:right">Alpha</th></tr></thead><tbody>')
-        for t in tracked:
-            r20 = t.get("ret20") or 0; b20 = t.get("bench20") or 0; alpha = t.get("alpha20") or 0
-            parts.append('<tr style="border-bottom:1px solid rgba(255,255,255,.05)">'
-                         '<td style="padding:6px 4px;color:#5f7183">%s</td>'
-                         '<td style="font-weight:700">%s</td>'
-                         '<td>%s</td>'
-                         '<td style="text-align:right">%s</td>'
-                         '<td style="text-align:right;%s">%+.1f%%</td>'
-                         '<td style="text-align:right;color:#5f7183">%+.1f%%</td>'
-                         '<td style="text-align:right;%s">%+.1f%%</td></tr>'
-                         % (esc(t.get("date","")), esc(t.get("code","")), esc(t.get("name","")),
-                            esc(str(t.get("score",""))), color(r20), r20*100,
-                            b20*100, color(alpha), alpha*100))
-        parts.append('</tbody></table></div></div>')
-    elif n_hist > 0:
-        parts.append('<div class="card" style="font-size:13px;color:#5f7183">'
-                     '⏳ 已累積 %d 筆推薦紀錄；約 4 週後滿 20 個交易日的會在此顯示實際報酬。</div>' % n_hist)
-    else:
-        parts.append('<div class="card" style="font-size:13px;color:#5f7183">'
-                     '⏳ 即時追蹤剛啟動；累積 ~4 週後此區會顯示真實報酬。</div>')
-
-    return "".join(parts)
-
-
 def _rec_record_line() -> str:
-    """名單下方一行實績（歷史模擬 6 個月 vs 0050）＋「多數人買 0050 就夠」。"""
+    """名單下方一行實績（逐期往回測，不是拿今天的名單回頭看）＋完整報告連結。"""
     txt = ""
     try:
-        import rec_tracker
-        sm = rec_tracker.load_summary() or {}
-        if sm.get("n_sim") and sm.get("avg6") is not None and sm.get("bench6") is not None:
-            txt = "歷史模擬：持有 6 個月平均 %+.1f%%，同期 0050 %+.1f%%（%d 筆，樣本少）。" % (
-                sm["avg6"] * 100, sm["bench6"] * 100, sm["n_sim"])
-    except Exception:                                   # noqa: BLE001 — 沒有實績就只放提醒
+        with open(cfg.RANK_REPORT, encoding="utf-8") as f:
+            r = {x["hold"]: x for x in json.load(f)["rows"]}[120]
+        txt = "回測：持有約 6 個月平均比 0050 %s %.1f%%，但只有 %.0f%% 的時候贏。" % (
+            "多" if r["excess"] >= 0 else "少", abs(r["excess"]) * 100, r["win"] * 100)
+    except Exception:                                   # noqa: BLE001 — 沒有回測就只放提醒
         txt = ""
     return ('<div class="muted" style="font-size:12.5px;margin:-4px 0 10px;line-height:1.6">%s'
-            '<b>大多數人買 0050 就夠了</b>，這份名單給想多做功課的人。</div>' % txt)
+            '<b>大多數人買 0050 就夠了</b>，這份名單給想多做功課的人。</div>'
+            '<a class="card" href="rec_backtest.html" style="display:block;padding:12px 18px;margin:0 0 12px;'
+            'color:inherit;text-decoration:none">📄 <b>名單怎麼選、過去準不準：完整報告</b> →</a>' % txt)
 
 
 def _page_html(title, nav_html, body, scripts):
@@ -1434,7 +1316,7 @@ def render_stocks_page(recommendations, watchlist, universe, hot=None):
                 '<span class="muted" style="font-weight:400">%s</span></h2>' % (t, sub))
 
     def _grid(items):
-        return '<div class="cardgrid">' + "".join(_card_html(r, _esc) for r in items) + '</div>'
+        return '<div class="cardgrid">' + "".join(_card_html(r, _esc, report=True) for r in items) + '</div>'
 
     uni = [{"c": x["code"], "n": x["name"], "s": x["score"],
             "e": x["env"], "ch": x["chips"], "v": x["val"], "tk": x.get("tech"),
@@ -1465,17 +1347,8 @@ def render_stocks_page(recommendations, watchlist, universe, hot=None):
         sections += _rec_record_line()
         sections += _grid(recommendations)
 
-    # 📊 推薦回測（直接內嵌，不用點進去）
-    try:
-        import rec_tracker
-        summary = rec_tracker.load_summary()
-    except Exception:
-        summary = None
-    if summary:
-        sections += _embed_rec_backtest(summary, _esc)
-
     body = ('<h1>個股進場分數 <span class="muted">長線強勢股名單</span></h1>'
-            '<div class="muted">分數越高＝越值得分批進場（同一套邏輯）・%s</div>%s'
+            '<div class="muted">名單按「離一年高點多近」排，不是按進場分數・%s</div>%s'
             '<div class="muted" style="margin-top:14px">名單＝每天從全市場挑離一年高點最近的強勢股，<b>非投資建議</b>。</div>'
             % (_esc(gen), sections))
 

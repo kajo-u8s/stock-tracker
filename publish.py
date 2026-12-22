@@ -116,7 +116,7 @@ def publish_site() -> str:
                     ("universe.json", "update universe"),
                     ("news.html", "update news"), ("threads.html", "update threads"),
                     ("perspectives.html", "update perspectives"),
-                    ("rec_backtest.html", "update rec_backtest")):
+                    ("rec_backtest.html", "update rec_backtest"), ("rec_stocks.html", "update rec_stocks")):
         try:
             publish_extra(fn, msg)
         except Exception:

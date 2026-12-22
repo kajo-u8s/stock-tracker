@@ -16,6 +16,7 @@ r"""推薦排序回測：stock.recommend() 的排序規則，放回過去會不�
   py -X utf8 rank_backtest.py --sens     # 加跑濾網參數敏感度
   py -X utf8 rank_backtest.py --refresh  # 重抓 Yahoo 歷史（預設快取 1 天）
   py -X utf8 rank_backtest.py --hold 250 # 改持有天數（長線看 120/250）
+  py -X utf8 rank_backtest.py --report   # 更新網站名單報告（data/rank_report.json）
 快取：data/cache_rank_universe.json（約 20MB，首次抓約 5 分鐘）。
 """
 from __future__ import annotations
@@ -29,10 +30,11 @@ import statistics as S
 import sys
 import time
 
-try:
-    sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8")
-except Exception:
-    pass
+if __name__ == "__main__":
+    try:
+        sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8")
+    except Exception:
+        pass
 
 import config as cfg
 import sources as src
@@ -289,10 +291,38 @@ def run(db, sens=False):
         print("  %-6s IC %+.3f  IC>0 比率 %3.0f%%  t %+5.2f   前半 IC %+.3f  後半 IC %+.3f"
               % (k, S.mean(v), 100 * sum(x > 0 for x in v) / len(v), tstat(v[::max(HOLD // STEP, 1)]),
                  S.mean(v[:h]), S.mean(v[h:])))
+    return res
+
+
+def report_row(rows, hold, step):
+    """一個持有期的摘要（網站報告用）。rows＝[(進場日, 名單報酬, 0050 報酬)]。
+    n_indep＝持有期不重疊的樣本數；重疊的期數看起來多，其實是同一段行情重複算。"""
+    ex = [r - b for _, r, b in rows]
+    h, stride = len(ex) // 2, max(hold // step, 1)
+    return {"hold": hold, "start": str(rows[0][0]), "end": str(rows[-1][0]), "n": len(ex),
+            "n_indep": len(ex[::stride]), "pick": S.mean(r for _, r, _ in rows),
+            "bench": S.mean(b for *_, b in rows), "excess": S.mean(ex),
+            "win": sum(x > 0 for x in ex) / len(ex), "h1": S.mean(ex[:h]), "h2": S.mean(ex[h:]),
+            "worst": min(ex), "t": tstat(ex[::stride])}
+
+
+def write_report(db):
+    """四個持有期各跑一次現行排序，寫 data/rank_report.json。"""
+    global HOLD
+    out = []
+    for HOLD in (20, 60, 120, 250):
+        out.append(report_row(run(db)["現行(線上)"], HOLD, STEP))
+    with open(cfg.RANK_REPORT, "w", encoding="utf-8") as f:
+        json.dump({"generated": dt.date.today().isoformat(), "n_stocks": len(db) - 1,
+                   "topn": TOPN, "rows": out}, f, ensure_ascii=False)
+    log("已寫 %s" % cfg.RANK_REPORT)
 
 
 if __name__ == "__main__":
     args = sys.argv[1:]
     if "--hold" in args:                     # 長線：例 --hold 250（持有一年）
         HOLD = int(args[args.index("--hold") + 1])
-    run(load_universe(refresh="--refresh" in args), sens="--sens" in args)
+    if "--report" in args:                   # 更新網站「名單怎麼選」報告的數字
+        write_report(load_universe(refresh="--refresh" in args))
+    else:
+        run(load_universe(refresh="--refresh" in args), sens="--sens" in args)

@@ -261,3 +261,4 @@ NSF_EVENTS = [
 
 # 今日建議（advice.py）的規則回測結果；strategy_backtest 每天重寫，main 讀它決定首頁建議
 ADVICE_BACKTEST = os.path.join(DATA_DIR, "advice_backtest.json")
+RANK_REPORT = os.path.join(DATA_DIR, "rank_report.json")   # rank_backtest.py --report 產生
