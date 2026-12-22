@@ -24,6 +24,7 @@ TODAY = date.today().isoformat()
 MAIN_PAGES = [
     ("/", "daily", "1.0"),
     ("/stocks.html", "daily", "0.9"),
+    ("/watch.html", "daily", "0.8"),
     ("/etf/", "daily", "0.8"),
     ("/backtest.html", "weekly", "0.8"),
     ("/perspectives.html", "daily", "0.7"),
@@ -244,7 +245,7 @@ h1{{font-size:24px;margin:0 0 2px}}
 {fund_card(x["c"], FUND)}
 {ann}
 
-<a class="cta" href="../stocks.html">查看全市場 1964 檔 →</a>
+<a class="cta" href="../watch.html">查看全市場 1964 檔 →</a>
 
 <div class="warn">⚠️ 本頁為個人研究與數據彙整，分數僅供參考，<b>不構成任何投資建議</b>，投資前請自行評估風險。</div>
 
@@ -289,7 +290,7 @@ li a{{text-decoration:none;font-weight:600}}.s{{font-weight:800;color:#5b6d80}}
 <h1>熱門台股進場分數一覽</h1>
 <div class="meta">每日更新・依代碼排序・非投資建議　｜　更新 {TODAY}</div>
 <ul>{items}</ul>
-<div class="foot">想查全市場 1964 檔？到 <a href="../stocks.html">個股搜尋</a>。非投資建議。</div>
+<div class="foot">想查全市場 1964 檔？到 <a href="../watch.html">個股搜尋</a>。非投資建議。</div>
 </div></body></html>"""
 
 

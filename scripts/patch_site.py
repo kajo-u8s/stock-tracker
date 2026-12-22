@@ -578,7 +578,7 @@ WLPIN_JS = (
 
 def patch_wlpin(html):
     """自選置頂＋版面重排（搜尋→自選→推薦→模擬→回測）。只動 stocks.html。"""
-    if '我的自選' not in html or '/*wlpin*/' in html or '</body>' not in html:
+    if 'id="wl"' not in html or '最推薦' not in html or '/*wlpin*/' in html or '</body>' not in html:
         return html, False
     return html.replace('</body>', WLPIN_JS + '</body>', 1), True
 
@@ -840,6 +840,8 @@ def patch_zoomlock(html):
 BASE_URL = 'https://kajo-u8s.github.io/stock-tracker/'
 CANON_RE = re.compile(r'<link rel="canonical"[^>]*>')
 PAGE_DESC = {
+    'watch.html':
+        '搜尋全市場上市櫃個股的進場分數，建立自己的自選清單並查看退場分數。非投資建議。',
     'backtest.html':
         '進場分數歷史回測：用 0–100 台股進場分數模擬定期定額加減碼策略，'
         '與固定定額比較績效。非投資建議。',
@@ -1025,7 +1027,7 @@ def patch_desc(html, fname):
 
 # --- 個股頁內鏈到熱門 SEO 頁 ----------------------------------------------
 # 讓使用者逛得到 /stock/ 熱門個股頁，也幫 Google 爬蟲（內鏈有助 SEO）。
-STOCKLINK_ANCHOR = '<h1>個股進場分數 <span class="muted">推薦 + 自選 + 搜尋</span></h1>'
+STOCKLINK_ANCHOR = '<h1>個股進場分數 <span class="muted">長線強勢股名單</span></h1>'
 STOCKLINK_HTML = (
     '<a href="stock/" style="display:block;margin:10px 0 4px;padding:11px 14px;'
     'background:rgba(36,120,200,.08);border:1px solid rgba(36,120,200,.4);'
@@ -1076,8 +1078,8 @@ TAB_ARIA_RE = re.compile(
 BAR_STYLE = (
     '<style id="barglass">'
     '.tabbar a.tab span:not(.ic){display:none!important}'
-# bar 中間那顆動作鈕：外觀就是一般 icon，跟其他分頁一樣的排法與尺寸，只是
-    # 點下去開搜尋 sheet 而不是換頁。沒有圓底、沒有自己的玻璃。
+# bar 中間那顆動作鈕：外觀就是一般 icon，跟其他分頁一樣的排法與尺寸，點下去到
+    # watch.html（搜尋・自選）。沒有圓底、沒有自己的玻璃。
     '.baract{flex:1 1 0;min-width:0;display:flex;align-items:center;'
     'justify-content:center;position:relative;background:none!important;'
     'border:0!important;padding:6px 4px!important;border-radius:999px;'
@@ -1105,69 +1107,15 @@ BAR_STYLE = (
     '.baract.press svg{opacity:1}'
     '.baract:hover{color:#c98a1e!important}'
     '.baract:focus:not(:focus-visible){outline:none}'
-# 搜尋只留一個入口：頁面上原本那個搜尋框收起來，改由右下角放大鏡開啟的
-    # 搜尋面板。面板裡放的就是「原本那兩個節點」（.searchwrap 與 #res），
-    # 開啟時搬進來、關閉時搬回原位——搜尋邏輯完全沒動，也不必擔心 SPA 換頁
-    # 之後節點被換掉（每次開啟都重新找）。
-    '.searchwrap,#res{display:none}'
-    '.searchpane .searchwrap,.searchpane #res{display:block}'
-    '.searchpane{position:fixed;inset:0;z-index:70;display:none;'
-# 這頁沒有全域 box-sizing 重置，不寫的話 fitVV 設的 height 會再加上一份
-    # 內距（含安全區），面板整個比可見區高，貼底的 sheet 被推出畫面。
-    'box-sizing:border-box;'
-    'background:rgba(23,41,58,0);transition:background-color .26s ease;'
-    '-webkit-backdrop-filter:blur(10px) saturate(1.2);'
-    'backdrop-filter:blur(10px) saturate(1.2);'
-    'align-items:flex-end;justify-content:center;'
-    'padding:0 10px calc(env(safe-area-inset-bottom,0px) + 10px)}'
-    '.searchpane.on{display:flex}'
-    '.searchpane.shown{background:rgba(23,41,58,.42)}'
-    '@media(min-width:560px){.searchpane{align-items:center;padding:10px}}'
-    '.searchsheet{background:rgba(245,248,251,.97);width:100%;max-width:560px;'
-# sheet 自己也要 border-box：不然 fitVV 算出來的 max-height 只框到內容盒，
-    # 上下內距 30px 與 2px 邊框都是外加的，整張會比上限高 32px 而頂出畫面。
-    'box-sizing:border-box;'
-# min-height:0 一定要寫：sheet 是 flex item，flex item 的自動最小尺寸是內容高度，
-    # 不寫的話 height／max-height 都會被內容撐破（實測 height:734 卻算出 766）。
-    'max-height:calc(100vh - 100px);min-height:0;overflow-y:auto;border-radius:28px;'
-    'border:1px solid rgba(190,206,222,.95);'
-# 內距對齊 Mindrise 的 sheet（20/22），兩邊打開來留白一致。
-    'padding:10px 20px 22px;'
-    'box-shadow:0 18px 50px -14px rgba(30,60,100,.45),'
-    'inset 0 1.5px 0 rgba(255,255,255,1)}'
-# grabber 要能被抓，所以是真的元素不是 ::before（偽元素掛不上事件）。
-    # 它同時也是關閉鈕：點一下＝關掉，鍵盤與讀螢幕也走得通，所以拿掉 ✕ 不會少一條路。
-    '.sheet-grab{display:block;position:sticky;top:0;z-index:3;width:100%;'
-    'background:none!important;border:0!important;color:inherit!important;'
-    'padding:6px 0 12px;cursor:grab;touch-action:none}'
-    '.sheet-grab:active{cursor:grabbing}'
-    '.sheet-grab i{display:block;width:38px;height:5px;margin:0 auto;'
-    'border-radius:999px;background:rgba(90,110,130,.32);transition:background .15s}'
-    '.sheet-grab:hover i{background:rgba(90,110,130,.5)}'
-    '.searchsheet{transition:margin-bottom .3s cubic-bezier(.32,.72,0,1)}'
-    '.searchsheet.dragging{transition:none}'
-    '.searchpane-head{margin-bottom:10px}'
-    '.searchpane-head b{font-size:17px;color:#17293a}'
-# 說明文字放在標題與輸入框之間（與 Mindrise 的 sheet 同一個結構）。
-    # 引擎原本那段說明在 #res 裡、位置在輸入框「下面」；搜尋前它是 #res 的
-    # 唯一內容，用 :only-child 把它藏起來就不會重複，一有結果它本來就會被換掉。
-    '.searchpane-sub{margin:0 0 12px;font-size:13.5px;line-height:1.7;color:#5b6d80}'
-    '.searchpane #res>.muted:only-child{display:none}'
-    '.searchpane .searchwrap{margin:0 0 8px}'
-# 搜尋框拿掉長方形描邊與 focus 外框，改成 iOS 搜尋列那種「圓角填色」。
-    '.searchpane .searchwrap input,'
-    '.searchpane .searchwrap input:focus,'
-    '.searchpane .searchwrap input:focus-visible{'
-    'border:0 none transparent!important;border-color:transparent!important;'
-    'border-radius:999px!important;'
-    'outline:0 none transparent!important;outline-color:transparent!important;'
-    'box-shadow:none!important;'
-    'background:rgba(120,140,165,.12)!important;'
-    'padding:13px 18px!important;'
-    'font-size:16px!important;'
-    '-webkit-appearance:none!important;appearance:none!important;'
+# 搜尋框（watch.html）：iOS 搜尋列那種圓角填色。字級 16px 以下 iOS 會自動放大頁面。
+    '.searchwrap{position:static!important;margin:10px 0 8px;padding:0!important}'
+    '.searchwrap input,.searchwrap input:focus,.searchwrap input:focus-visible{'
+    'border:0 none transparent!important;border-radius:999px!important;'
+    'outline:0 none transparent!important;box-shadow:none!important;'
+    'background:rgba(120,140,165,.12)!important;padding:13px 18px!important;'
+    'font-size:16px!important;-webkit-appearance:none!important;appearance:none!important;'
     '-webkit-tap-highlight-color:transparent}'
-    '.searchpane .searchwrap input:focus{background:rgba(120,140,165,.17)!important}'
+    '.searchwrap input:focus{background:rgba(120,140,165,.2)!important}'
     '.tabbar a.tab{flex-direction:row!important;justify-content:center!important;'
     # 高度對齊原生浮動膠囊列：tab 26px icon + 上下 9px = 44px（Apple 的最小
     # 觸控目標就是 44pt，再矮就不好按），加上 bar 自己的 6px padding 與 1px
@@ -1430,121 +1378,20 @@ TABTHUMB = (
     '</style>'
     '<script id="tabthumb">(function(){'
     'if(window.__tabthumb)return;window.__tabthumb=1;'
+    'function onWatch(){return /\\/watch(\\.html)?$/.test(location.pathname);}'
     'function mkAction(){'
     'if(document.querySelector(".baract"))return;'
     'if(!document.querySelector(".tabbar"))return;'
     'var a=document.createElement("button");a.className="baract";'
-    'a.type="button";a.setAttribute("aria-label","搜尋個股");'
-    'a.title="搜尋個股";'
+    'a.type="button";a.setAttribute("aria-label","搜尋與自選");'
+    'a.title="搜尋與自選";'
     'a.innerHTML=\'<svg viewBox="0 0 24 24" aria-hidden="true">'
     '<circle cx="11" cy="11" r="6.6"/><path d="M16 16l4.6 4.6"/></svg>\';'
-    'function grabDrag(box,grab){if(!box||!grab)return;'
-    'var sy=0,dy=0,moved=false,on=false,raf=0,pend=0;'
-    'function apply(){raf=0;box.style.marginBottom=(-pend)+"px";}'
-    'grab.addEventListener("pointerdown",function(e){'
-    'if(e.pointerType==="mouse"&&e.button!==0)return;'
-    'on=true;moved=false;sy=e.clientY;dy=0;pend=0;box.classList.add("dragging");'
-    'try{grab.setPointerCapture(e.pointerId);}catch(err){}});'
-    'grab.addEventListener("pointermove",function(e){if(!on)return;'
-    'dy=e.clientY-sy;if(Math.abs(dy)>3)moved=true;'
-    'pend=dy>0?dy:0;'
-    'if(!raf)raf=requestAnimationFrame(apply);});'
-    'function end(){if(!on)return;on=false;'
-    'if(raf){cancelAnimationFrame(raf);raf=0;}'
-    'box.classList.remove("dragging");'
-    'if(dy>90){closePane();return;}'
-    'box.style.marginBottom="";'
-    'if(!moved)closePane();}'
-    'grab.addEventListener("pointerup",end);'
-    'grab.addEventListener("pointercancel",end);}'
-# iOS 鍵盤升起時 layout viewport 不會縮，只有 visual viewport 會縮——貼底的
-    # fixed 面板因此整片躲到鍵盤後面（實測 sheet 完全看不到）。把面板改成釘在
-    # visual viewport 上：top 取 offsetTop、height 取 vv.height，sheet 就一定
-    # 落在鍵盤上方。沒有 visualViewport 的環境維持原本的 inset:0。
-    'function fitVV(){var pn=document.querySelector(".searchpane");'
-    'if(!pn||!pn.classList.contains("on"))return;'
-    'var vv=window.visualViewport;if(!vv)return;'
-    'pn.style.top=vv.offsetTop+"px";pn.style.height=vv.height+"px";'
-    'pn.style.bottom="auto";'
-# 鍵盤升起時 home indicator 那塊安全區已經被鍵盤蓋住，但
-    # env(safe-area-inset-bottom) 還是回報 34px，面板繼續替它留位 →
-    # sheet 底部和鍵盤之間多出 34px 空隙。鍵盤在的時候只留 10px。
-    # 用 layout viewport 判斷：它不會隨鍵盤縮，只有 visual viewport 會。
-    'var kbUp=vv.height<document.documentElement.clientHeight-80;'
-    'pn.style.paddingBottom=kbUp?"10px":"";'
-    'var shv=pn.querySelector(".searchsheet");'
-    'if(shv){var pcs=getComputedStyle(pn);'
-    'var pt=parseFloat(pcs.paddingTop)||0,pb=parseFloat(pcs.paddingBottom)||0;'
-    'shv.style.maxHeight=Math.max(160,vv.height-pt-pb-24)+"px";}}'
-    'function bindVV(){var vv=window.visualViewport;if(!vv)return;'
-    'vv.addEventListener("resize",fitVV);vv.addEventListener("scroll",fitVV);}'
-    'function unbindVV(){var vv=window.visualViewport;if(!vv)return;'
-    'vv.removeEventListener("resize",fitVV);vv.removeEventListener("scroll",fitVV);}'
-    'function pane(){var pn=document.querySelector(".searchpane");if(pn)return pn;'
-    'pn=document.createElement("div");pn.className="searchpane";'
-    'pn.innerHTML=\'<div class="searchsheet">'
-    '<button class="sheet-grab" type="button" '
-    'aria-label="關閉搜尋（也可以往下滑關掉、往上滑展開）"><i></i></button>'
-    '<div class="searchpane-head"><b>搜尋個股</b></div>'
-# 說明這行不要再寫檔數與「點結果展開明細」——底下輸入框的 placeholder 已經
-    # 有了（而且那個數字是引擎從 universe.json 算的，會跟著更新）。原本這裡寫死
-    # 1972，實際是 1968，兩行上下並排卻報不同的數字。
-    '<p class="searchpane-sub">輸入代碼或名稱，即時查全市場。</p></div>\';'
-    'pn.addEventListener("click",function(e){if(e.target===pn)closePane();});'
-    'grabDrag(pn.querySelector(".searchsheet"),pn.querySelector(".sheet-grab"));'
-    'document.body.appendChild(pn);return pn;}'
-    'function openPane(){'
-    'var sw=document.querySelector(".searchwrap");if(!sw)return false;'
-    'var res=document.getElementById("res");'
-    'var pn=pane();if(pn.classList.contains("on"))return true;'
-    'pn.__home=sw.parentNode;pn.__after=(res?res.nextSibling:sw.nextSibling);'
-    'var sh=pn.querySelector(".searchsheet");'
-    'sh.appendChild(sw);if(res)sh.appendChild(res);'
-# 頂欄是 fixed 的，面板若從 0 開始，標題與 ✕ 會被它蓋住。用實測的頂欄底緣
-    # 當上邊距（getBoundingClientRect 已含安全區），比寫死數值可靠。
-    'pn.classList.add("on");document.body.style.overflow="hidden";'
-    'fitVV();bindVV();'
-# 自動聚焦要在 sheet 還沒被推到畫面外之前做。iOS 只有在使用者手勢當下、
-    # 而且目標真的在畫面上時才肯把鍵盤叫起來；等 sheet 挪到畫面外之後再
-    # focus，WebKit 會安靜地不理你（Chromium 兩種順序都給焦點，所以這個
-    # 差別只在真機上看得出來）。
-    'var q0=document.getElementById("q");'
-    'if(q0){try{q0.focus({preventScroll:true});}catch(e){q0.focus();}}'
-    'sh.classList.add("dragging");'
-    'sh.style.marginBottom=(-(sh.offsetHeight+40))+"px";'
-    'requestAnimationFrame(function(){'
-    'sh.classList.remove("dragging");sh.style.marginBottom="";'
-    'pn.classList.add("shown");});'
-    'return true;}'
-    'function closePane(){var pn=document.querySelector(".searchpane");'
-    'if(!pn||!pn.classList.contains("on")||pn.__closing)return;'
-    'var shx=pn.querySelector(".searchsheet");'
-    'pn.__closing=1;pn.classList.remove("shown");'
-    'if(shx){shx.classList.remove("dragging");'
-    'shx.style.marginBottom=(-(shx.offsetHeight+40))+"px";}'
-    'setTimeout(function(){pn.__closing=0;finishClose();},260);}'
-    'function finishClose(){var pn=document.querySelector(".searchpane");'
-    'if(!pn)return;'
-    'var sw=pn.querySelector(".searchwrap"),res=pn.querySelector("#res");'
-    'if(pn.__home&&sw){pn.__home.insertBefore(sw,pn.__after||null);'
-    'if(res)pn.__home.insertBefore(res,pn.__after||null);}'
-    'var sh=pn.querySelector(".searchsheet");'
-    'if(sh){sh.style.marginBottom="";sh.style.maxHeight="";sh.classList.remove("dragging");}'
-    'unbindVV();pn.style.top="";pn.style.height="";pn.style.bottom="";'
-    'pn.style.paddingBottom="";'
-    'pn.classList.remove("on");document.body.style.overflow="";}'
-    'document.addEventListener("keydown",function(e){'
-    'if(e.key==="Escape")closePane();});'
-# 動作本體掛在元素上，讓 bar 的膠囊邏輯在 pointerup 直接呼叫——bar 會
-    # setPointerCapture，按鈕自己的 click 不一定收得到。click 只留給沒有
-    # 指標的情況（鍵盤 Enter／輔助技術，那時 detail===0）。
-    'a.__act=function(){'
-    'var pn=document.querySelector(".searchpane");'
-    'if(pn&&pn.classList.contains("on")){closePane();return;}'
-    'if(openPane())return;'
-    'if(window.__spaGo){window.__spaGo("stocks.html");'
-    'var n=0,t=setInterval(function(){if(openPane()||++n>20)clearInterval(t);},100);}'
-    'else{location.href="stocks.html";}};'
+# 動作掛在元素上，讓 bar 的膠囊邏輯在 pointerup 直接呼叫（bar 會 setPointerCapture，
+    # 按鈕自己的 click 不一定收得到）。click 只留給鍵盤／輔助技術（detail===0）。
+    # 刻意不聚焦搜尋框：一進頁就跳鍵盤會蓋住自選清單，要搜尋的人自己點輸入框。
+    'a.__act=function(){if(onWatch()){window.scrollTo(0,0);return;}'
+    'if(window.__spaGo)window.__spaGo("watch.html");else location.href="watch.html";};'
     'a.addEventListener("click",function(e){if(e.detail===0)a.__act();});'
 
 # 放進 bar 裡面，第 2、3 個分頁中間。找不到第 3 個分頁就退回接在最後，
@@ -1566,9 +1413,12 @@ TABTHUMB = (
     'function isAct(i){return !!(stops[i]&&stops[i].classList.contains("baract"));}'
     'function tabIdx(i){return tabs.indexOf(stops[i]);}'
     'function stopIdx(t){return stops.indexOf(tabs[t]);}'
+    # 目前這頁在 stops 裡的位置。place()/hl() 一律吃 stops 索引，跟分頁索引差一格。
+    'function curStop(){if(onWatch())for(var k=0;k<stops.length;k++)if(isAct(k))return k;'
+    'return stopIdx(curIdx());}'
     'bar.classList.add("hasthumb");'
     'var cap=document.createElement("span");cap.className="tabcap";bar.insertBefore(cap,bar.firstChild);'
-    'var cur=curIdx(),over=0,dragging=false;'
+    'var cur=curStop(),over=0,dragging=false;'
 # 膠囊要跟著 bar 一起長。bar 這幾輪從 58 長到 62，膠囊卻一直跟著 tab 停在 44，
     # 比例從 76% 掉到 71%，看起來就縮水了。靜止改成比 tab 高 4px（48，佔 bar
     # 77%，貼回最初的 76%），上下各外擴 2px 保持置中。
@@ -1576,13 +1426,13 @@ TABTHUMB = (
     'var restS=null;'
     'function measureRest(){if(bar.classList.contains("press"))return;'
     'var br=bar.getBoundingClientRect();restG=[];restS=null;'
-    'for(var k=0;k<tabs.length;k++){var r=tabs[k].getBoundingClientRect();'
+    'for(var k=0;k<stops.length;k++){var r=stops[k].getBoundingClientRect();'
     'restG.push({w:r.width,h:r.height,t:r.top-br.top,l:r.left-br.left});}'
     'var s0=stops[0].getBoundingClientRect();'
     'restS={w:s0.width,h:s0.height,t:s0.top-br.top};}'
     'function place(i,anim){cap.classList.toggle("drag",!anim);'
     'var g=restG&&restG[i];'
-    'if(!g){var br=bar.getBoundingClientRect(),r=tabs[i].getBoundingClientRect();'
+    'if(!g){var br=bar.getBoundingClientRect(),r=stops[i].getBoundingClientRect();'
     'g={w:r.width,h:r.height,t:r.top-br.top,l:r.left-br.left};}'
     # 靜止膠囊要比分頁本身寬。分頁寬 66、膠囊高 52，長寬比只有 1.27——讀起來
     # 是圓角方塊而不是膠囊。加寬 16 到 80（比例 1.54）。參考圖那顆是 84.3 x 51.5、
@@ -1611,7 +1461,7 @@ TABTHUMB = (
     'var cx=Math.max(loC,Math.min(hiC,x-br.left));var L=cx-w/2;'
     'cap.classList.add("drag");cap.style.left=L+"px";'
     'var o=nearest(x);if(o!==over){over=o;hl(o);}}'
-    'requestAnimationFrame(function(){measureRest();place(cur,false);hl(stopIdx(cur));});'
+    'requestAnimationFrame(function(){measureRest();place(cur,false);hl(cur);});'
     # 按下就放大：把 follow() 的放大尺寸也套在 pointerdown 當下，膠囊以按到的
     # 那顆分頁為中心撐開。原本按下只換成 .grab（變透明），放大是移動時才由
     # follow() 做的——真實觸控因為手指一定有幾 px 位移所以看起來像有放大，
@@ -1645,22 +1495,19 @@ TABTHUMB = (
     'function endSettle(t){settling=false;cap.classList.remove("grab");'
     'bar.classList.remove("press");place(t,true);}'
     'function up(){if(!dragging)return;dragging=false;var t=over;'
-# 停在動作鈕上：它不是分頁，不換頁也不留住膠囊——開 sheet，膠囊滑回目前選取
-    # 的那個分頁。bar 的 setPointerCapture 會吃掉按鈕自己的 click，所以動作要
-    # 在這裡發（a.__act 就是為此掛上去的）。
-    'var act=isAct(t),home=act?stopIdx(curIdx()):t;'
+    'var act=isAct(t),home=t;'
     'hl(home);'
     'cap.classList.remove("drag");'          # 打開過場，讓它滑過去
     'var before=cap.offsetLeft;var L=grow(home);'     # 仍在 .grab：全程維持放大＋全透
     'var travel=Math.abs(L-before);'
     'settling=true;clearTimeout(settleTimer);'
-    'settleTimer=setTimeout(function(){endSettle(tabIdx(home));},travel>2?175:100);'
+    'settleTimer=setTimeout(function(){endSettle(home);},travel>2?175:100);'
     'if(act){var el=stops[t];if(el&&el.__act)el.__act();return;}'
     # 有 SPA 換頁時直接交給它：內容是即時抽換的，分頁列不重建，膠囊的滑動
     # 動畫會一路播完，所以完全不需要延遲。沒有 SPA（或它初始化失敗）才退回
     # 整頁重載，那時仍要等一下讓動畫播到一段落。
     'var ti=tabIdx(t);'
-    'if(ti>=0&&ti!==curIdx()){if(window.__spaGo)window.__spaGo(order[ti]);'
+    'if(ti>=0&&(onWatch()||ti!==curIdx())){if(window.__spaGo)window.__spaGo(order[ti]);'
     'else setTimeout(function(){location.href=order[ti];},260);}}'
     'if(window.PointerEvent){'
     'bar.addEventListener("pointerdown",function(e){if(e.button&&e.button!==0)return;'
@@ -1672,15 +1519,15 @@ TABTHUMB = (
     'bar.addEventListener("touchmove",function(e){if(e.touches.length===1)move(e.touches[0].clientX,e);},{passive:false});'
     'bar.addEventListener("touchend",up);bar.addEventListener("touchcancel",up);}'
     'for(var k=0;k<tabs.length;k++)tabs[k].addEventListener("click",function(e){e.preventDefault();});'
-    'addEventListener("resize",function(){measureRest();place(curIdx(),false);'
-    'hl(curIdx());});'
-    'addEventListener("pageshow",function(){place(curIdx(),false);hl(curIdx());});'
+    'addEventListener("resize",function(){measureRest();place(curStop(),false);'
+    'hl(curStop());});'
+    'addEventListener("pageshow",function(){place(curStop(),false);hl(curStop());});'
     # 給 SPA 換頁用：內容抽換後（尤其是上一頁／頁內連結那種不是從分頁列發起的），
     # 把膠囊與琥珀高亮重新對到目前網址對應的分頁上。
     # 收尾動畫進行中就別動：膠囊正維持放大＋全透滑向目標分頁，這時 place()
     # 會把它拉回正常尺寸，等於又變回「邊滑邊縮」。
     'window.__tabSync=function(anim){if(settling)return;'
-    'var i=curIdx();place(i,anim!==false);hl(i);};'
+    'var i=curStop();place(i,anim!==false);hl(i);};'
     '}'
     'if(document.readyState!=="loading")start();else addEventListener("DOMContentLoaded",start);'
     '})();</script>'
@@ -1721,8 +1568,8 @@ SPANAV_JS = (
     '<script id="spanav">(function(){'
     'if(window.__spanav)return;window.__spanav=1;'
     'if(!window.fetch||!window.DOMParser||!history.pushState)return;'
-    # 只接管「同一層目錄」下的這四個檔名
-    'var TABS={"index.html":1,"stocks.html":1,"perspectives.html":1,"news.html":1};'
+    # 只接管「同一層目錄」下的這五個檔名
+    'var TABS={"index.html":1,"stocks.html":1,"watch.html":1,"perspectives.html":1,"news.html":1};'
     'function dirOf(p){return p.slice(0,p.length-(p.split("/").pop()||"").length);}'
     'function target(href){try{var u=new URL(href,location.href);'
     'if(u.origin!==location.origin)return null;'
@@ -3299,7 +3146,7 @@ def fix_manifest():
 
 
 # sw.js 預快取清單的正典（存在的檔才列入；來源不明的清單退化一律修回）
-SW_ASSETS = ["index.html", "stocks.html", "perspectives.html", "news.html",
+SW_ASSETS = ["index.html", "stocks.html", "watch.html", "perspectives.html", "news.html",
              "backtest.html", "rec_backtest.html", "threads.html",
              "stock/index.html", "etf/index.html",
              "universe.json", "taifex.json", "manifest.webmanifest",
