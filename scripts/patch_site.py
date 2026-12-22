@@ -351,7 +351,7 @@ def _taifex_card(d):
 def patch_taifex(html):
     """把台指期籌碼卡注入 index.html（資料來自 taifex.json）。"""
     if 'id="gauge"' not in html or '<div class="foot"' not in html:
-        return html, False           # 只處理 index 首頁
+        return html, False           # 有溫度計的頁（現在是 details.html）
     try:
         with open(TAIFEX_JSON, encoding="utf-8") as f:
             data = json.load(f)
@@ -424,7 +424,7 @@ def patch_btnote(html):
         return html, False
     orig = html
     html = BTNOTE_RE.sub('', html)
-    if 'id="advice"' in html:         # 新首頁自帶「這個建議過去的成績」，不再重複插一行
+    if 'id="advice"' in html or 'class="pillars"' in html:   # 指標細節頁不插；新首頁自帶「這個建議過去的成績」，不再重複插一行
         return html, (html != orig)
     try:
         with open(BACKTEST_HTML, encoding='utf-8') as f:
@@ -1733,7 +1733,7 @@ INSTALL_HEAD = (
     'addEventListener("appinstalled",function(){window.__bip=null;window.__installed=1;'
     'if(window.__installSync)window.__installSync();});})();</script>')
 INSTALL_CARD = (
-    '<!--install--><div id="install" hidden style="margin:0 0 14px;padding:12px 14px;border-radius:16px;'
+    '<!--install--><div id="install" hidden style="margin:14px 0;padding:12px 14px;border-radius:16px;'
     'background:rgba(36,120,200,.08);border:1px solid rgba(36,120,200,.28)">'
     '<div style="display:flex;align-items:center;gap:10px">'
     '<img src="icon-192.png" alt="" width="36" height="36" style="border-radius:9px;flex:none">'
@@ -1774,7 +1774,7 @@ INSTALL_CARD = (
     '})();</script><!--/install-->')
 INSTALL_RE = re.compile(r'<!--install-->.*?<!--/install-->', re.S)
 BIP_RE = re.compile(r'<script id="bip">.*?</script>', re.S)
-INSTALL_ANCHOR = '<div class="section-title">市場溫度</div>'
+INSTALL_ANCHOR = '<div class="card" id="temp"'
 
 
 def patch_install(html, fname):
@@ -1941,7 +1941,7 @@ SCORECOLOR_JS = (
     'var c=/--green/.test(s)?"#1a9bdf":/--amber/.test(s)?"#2f7cc4":/--red/.test(s)?"#c98a1e":null;'
     'if(c)d.style.setProperty("background",c,"important");});'
     'document.querySelectorAll(".foot .legend span").forEach(function(sp){if(sp.querySelector("i"))return;'
-    'var t=sp.textContent||"",c=/偏多|加碼/.test(t)?"#1a9bdf":/偏空|保守/.test(t)?"#c98a1e":"#2f7cc4";'
+    'var t=sp.textContent||"",c=/偏多|加碼|偏正面/.test(t)?"#1a9bdf":/偏空|保守|偏負面/.test(t)?"#c98a1e":"#2f7cc4";'
     'var ic=document.createElement("i");'
     'ic.style.cssText="display:inline-block;width:10px;height:10px;border-radius:50%;background:"'
     '+c+";margin-right:5px;vertical-align:-1px";'
