@@ -2,7 +2,7 @@
   "id": "/stock-tracker/",
   "name": "Stock Tracker",
   "short_name": "Stock Tracker",
-  "description": "台股・美股 進場分數、個股、消息、回測。幾十項指標壓成一個 0–100 進場分數，每日自動更新・非投資建議。",
+  "description": "每天更新市場溫度、個股推薦分數和退場分數。非投資建議。",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

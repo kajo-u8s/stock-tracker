@@ -67,6 +67,11 @@ ZONES = ["低分", "偏低", "中性", "偏高", "高分"]
 # 多摻一項進去會讓「分數怎麼算的」變得沒人講得清楚。
 FUND_PATH = os.path.join(ROOT, "fundamentals.json")
 FUND = None                      # main() 開場載入一次
+try:
+    with open(os.path.join(ROOT, "exit.json"), encoding="utf-8") as _f:
+        EXIT = json.load(_f)["rows"]
+except (OSError, ValueError, KeyError):
+    EXIT = {}                    # 退場分數還沒產生：那一條顯示「沒有資料」
 
 
 def load_fund():
@@ -163,7 +168,7 @@ def bar(label, val, desc=""):
     val = max(0, min(100, int(round(val))))
     col = "#2f7cc4"                          # 只是全市場排名，不用紅綠暗示好壞
     return (f'<div class="sub"><div class="sh"><span>{e(label)}</span>'
-            f'<b>贏過 {val}%</b></div><div class="bar"><i style="width:{val}%;'
+            f'<b>{val} 分</b></div><div class="bar"><i style="width:{val}%;'
             f'background:{col}"></i></div>{d}</div>')
 
 
@@ -173,13 +178,13 @@ def page(x):
     price = x.get("p")
     pstr = f"{price:g}" if isinstance(price, (int, float)) and price else "—"
     summary = e(x.get("a") or "")
-    desc = (f"{x['n']}（{x['c']}）的趨勢、籌碼、便宜程度在全市場的排名，"
-            f"以及成交量、營收年增與董監持股。每日更新・非投資建議。")
+    desc = (f"{x['n']}（{x['c']}）的推薦分數、退場分數，以及趨勢、籌碼、便宜三項，"
+            f"另有成交量、營收年增與董監持股。每日更新・非投資建議。")
     ann = ""
     if x.get("fg") and x.get("ft"):
         ann = (f'<div class="card"><div class="h">📢 {e(x["fg"])}</div>'
                f'<div class="t">{e(x["ft"])}</div></div>')
-    title = f"{x['n']}（{x['c']}）趨勢、籌碼與估值數據 — Stock Tracker"
+    title = f"{x['n']}（{x['c']}）推薦分數與退場分數 — Stock Tracker"
     canon = f"{BASE}/stock/{code}.html"
     return f"""<!DOCTYPE html>
 <html lang="zh-Hant"><head><meta charset="utf-8">
@@ -222,17 +227,19 @@ h1{{font-size:24px;margin:0 0 2px}}
 .warn{{background:rgba(234,84,85,.12);border:1px solid rgba(234,84,85,.4);color:#8f2f2f;padding:8px 12px;border-radius:8px;font-size:12.5px;margin:18px 0}}
 .foot{{margin-top:24px;padding-top:14px;border-top:1px solid #222936;color:#5b6d80;font-size:12px}}
 </style></head><body><div class="wrap">
-<div class="bc"><a href="../">Stock Tracker</a> ／ <a href="../stocks.html">個股</a> ／ {name}</div>
+<div class="bc"><a href="../">Stock Tracker</a> ／ <a href="../stocks.html">推薦</a> ／ {name}</div>
 <h1>{name}（{code}）</h1>
 <div class="meta">{industry}　｜　參考價 {e(pstr)}　｜　更新 {TODAY}</div>
 
 <div class="card"><div class="t">{summary}</div></div>
 
-<div class="card"><div class="h">跟全市場比</div>
-{bar("趨勢（短期均線與動能）", x.get("tk"), x.get("td", ""))}
-{bar("籌碼（法人買賣與融資）", x.get("ch"), x.get("cd", ""))}
-{bar("便宜程度（股價淨值比與殖利率）", x.get("v"), x.get("vd", ""))}
-<div class="d">數字是贏過全市場多少股票，只描述現況，沒有驗證過能預測漲跌，所以不加成總分。</div>
+<div class="card"><div class="h">分數（0 到 100 分）</div>
+{bar("推薦分數：越高越符合條件", x.get("r"))}
+{bar("退場分數：越高走勢越弱", (EXIT.get(x["c"]) or [None])[0])}
+{bar("趨勢", x.get("tk"), x.get("td", ""))}
+{bar("籌碼", x.get("ch"), x.get("cd", ""))}
+{bar("便宜", x.get("v"), x.get("vd", ""))}
+<div class="d">推薦分數是趨勢、籌碼、便宜的平均，和成交金額前 200 大的公司比。只描述現況，不代表會漲跌。</div>
 </div>
 {fund_card(x["c"], FUND)}
 {ann}
@@ -248,7 +255,7 @@ h1{{font-size:24px;margin:0 0 2px}}
 def hub(rows):
     items = "".join(
         f'<li><a href="{e(r["c"])}.html">{e(r["n"])}（{e(r["c"])}）</a></li>' for r in rows)
-    desc = "熱門台股的每日數據：台積電、鴻海、聯發科等大型權值股的趨勢、籌碼與便宜程度排名。非投資建議。"
+    desc = "熱門台股的每日數據：台積電、鴻海、聯發科等大型權值股的推薦分數與退場分數。非投資建議。"
     return f"""<!DOCTYPE html>
 <html lang="zh-Hant"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
@@ -423,7 +430,7 @@ li a{{text-decoration:none;font-weight:600}}.k{{font-size:11px;color:#5b6d80}}
 <div class="meta">每日台股大盤溫度與今天的建議（預設定額照扣）・更新 {TODAY}</div>
 <div class="now">📊 今天台股市場溫度 <b style="font-size:18px">{sc if sc is not None else "—"}</b>（{e(zlabel)}），只描述市場狀態，不是買賣訊號。今天怎麼做：<b>{e(today_advice()['action'])}</b>。</div>
 <ul>{items}</ul>
-<div class="foot">⚠️ 非投資建議，不預測漲跌。完整大盤分數見 <a href="../">首頁</a>。</div>
+<div class="foot">⚠️ 非投資建議，不預測漲跌。市場溫度見 <a href="../">首頁</a>。</div>
 </div></body></html>"""
 
 

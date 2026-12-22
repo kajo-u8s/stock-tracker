@@ -451,7 +451,7 @@ HOLDX_ANCHOR = '/* ===== 全市場清單外部化'
 HOLDX_JS = r"""/*holdx2*/(function(){
 try{localStorage.removeItem("myHold");}catch(e){}
 var EX=null,EXD="";
-function lv(s){return s>=55?["xr","轉弱訊號明顯"]:s>=30?["xa","出現轉弱訊號"]:["xg","趨勢完好"];}
+function lv(s){return s>=55?["x3","轉弱明顯"]:s>=30?["x2","開始轉弱"]:["x1","走勢完好"];}
 function sigs(r){var f=r[2],o=[];
 if(f&1)o.push("已跌破 50 日均線");if(f&2)o.push("逼近 50 日均線");
 if(f&4)o.push("跌破 200 日均線");if(f&8)o.push("均線空頭排列（50 日在 200 日之下）");
@@ -459,30 +459,22 @@ if(f&16)o.push("高檔回落（距 20 日高 "+r[3]+"%）");
 if(f&32)o.push("RSI 由超買轉弱（"+Math.round(r[5])+"→"+Math.round(r[6])+"）");
 if(f&64)o.push("距 52 週高點 "+r[4]+"%");
 if(f&128)o.push("法人賣超、散戶融資增加");
-return o.length?o:["趨勢完好，沒有明顯轉弱訊號"];}
+return o.length?o:["沒有明顯轉弱的訊號"];}
 function exLine(c){
-if(EX===false)return '<div class="xline muted">退場分數暫時拿不到（資料還沒產生或連線失敗）</div>';
-if(!EX)return '<div class="xline muted">退場分數載入中…</div>';
-var r=EX[c];if(!r)return '<div class="xline muted">退場分數：資料不足</div>';
-var L=lv(r[0]);return '<div class="xline">退場分數 <b class="'+L[0]+'">'+r[0]+'</b> <span class="'+L[0]+'">'+L[1]+'</span></div>';}
+if(EX===false)return '<span class="pill">退場 讀不到</span>';if(!EX)return '<span class="pill">退場 …</span>';
+var r=EX[c];if(!r)return '<span class="pill">退場 沒有資料</span>';
+var L=lv(r[0]);return '<span class="pill '+L[0]+'">退場 <b>'+r[0]+'</b> '+L[1]+'</span>';}
 function exDet(c){
 var r=EX&&EX[c];if(!r)return EX?'<div class="xdet muted">退場分數需要至少 60 個交易日的收盤；上市未滿 60 天或今天沒有收盤價時不顯示。</div>':"";var L=lv(r[0]);
-var d='<div class="xdet"><div><b>退場分數 <span class="'+L[0]+'">'+r[0]+'</span>／100・'+L[1]+'</b></div>';
+var d='<div class="xdet"><div><b>退場分數 '+r[0]+' 分・'+L[1]+'</b></div>';
 d+='<div class="muted">'+sigs(r).join("、")+'</div>';
 if(r[1])d+='<div class="muted">參考線：50 日均線約 '+r[1]+'（收盤跌破＝趨勢轉弱）</div>';
 if(r[7]<252)d+='<div class="muted">目前只有 '+r[7]+' 個交易日的資料'+(r[7]<200?'，200 日均線':'')+'、52 週高點先以現有資料計算。</div>';
-d+='<div class="muted" style="color:#7c8aa0">退場分數＝給持有者看的轉弱程度：跌破均線、高檔回落、RSI 由熱轉冷、法人賣散戶買，各計一部分；30 以上出現轉弱、55 以上轉弱明顯。它只描述狀況，不是賣出訊號：回測中轉弱明顯的股票，之後 20 天平均還是小漲，只是輸 0050 約 2 個百分點。'+(EXD?'資料日 '+EXD.slice(0,4)+'/'+EXD.slice(4,6)+'/'+EXD.slice(6)+'。':'')+'非投資建議。</div>';
+d+='<div class="muted" style="color:#7c8aa0">30 分以上開始轉弱，55 分以上轉弱明顯。這不是賣出訊號：過去轉弱明顯的股票，之後 20 天平均還是小漲，只是輸 0050 約 2 個百分點。'+(EXD?'資料日 '+EXD.slice(0,4)+'/'+EXD.slice(4,6)+'/'+EXD.slice(6)+'。':'')+'非投資建議。</div>';
 return d+'</div>';}
-var orig=wlRow;
-wlRow=function(c){var h=orig(c);
-if(h.indexOf('<div class="sdet"')<0)return h;
-var m=h.indexOf('<div class="mini">');if(m>=0){var e=h.indexOf('</div>',m);if(e>=0)h=h.slice(0,e+6)+exLine(c)+h.slice(e+6);}
-else{var n=h.indexOf('</div>',h.indexOf('<div class="nm">'));if(n>=0)h=h.slice(0,n)+exLine(c)+h.slice(n);}
-var x=exDet(c);if(x&&h.slice(-12)==="</div></div>")h=h.slice(0,-12)+x+"</div></div>";
-return h;};
-if(wlBox){var tip=document.createElement("div");tip.className="muted xtip";
-tip.textContent="每檔下方的「退場分數」＝趨勢轉弱的程度（0–100，越高越該留意），點開看是哪些訊號。";
-wlBox.parentNode.insertBefore(tip,wlBox);}
+var orig=rowHTML;
+rowHTML=function(x,e){var h=orig(x,e).replace("<i data-ex></i>",exLine(x.c)),d=exDet(x.c);
+if(d&&h.slice(-12)==="</div></div>")h=h.slice(0,-12)+d+"</div></div>";return h;};
 fetch("exit.json").then(function(r){return r.ok?r.json():null;}).then(function(d){
 if(d&&d.rows){EX=d.rows;EXD=d.asof||"";}else EX=false;
 if(wlBox&&U.length)renderWL();}).catch(function(){EX=false;if(wlBox&&U.length)renderWL();});
@@ -490,12 +482,7 @@ if(wlBox&&U.length)renderWL();
 })();
 """
 HOLDX_CSS = ('<style id="holdx2">'
-             '.srow .xline{font-size:12.5px;margin-top:2px}.srow .xline b{font-size:14px}'
-             # 退場分數自己的三色：不用 .red/.amber/.green（scorecolor 會把裡面的數字當進場分數重上色，
-             # 78 會被塗成「好」的青色），沿用全站「偏多／中性／偏空」那組冷暖色。
-             '.xg{color:#1a9bdf}.xa{color:#2f7cc4}.xr{color:#c98a1e}'
-             '.sdet .xdet{margin-top:8px;padding-top:8px;border-top:1px solid #dbe4ee}'
-             '.xtip{font-size:12px;margin:0 0 6px}</style>')
+             '.sdet .xdet{margin-top:8px;padding-top:8px;border-top:1px solid #dbe4ee}</style>')
 # v1（要先標為持有）留在已補過的頁面上的東西：整段換掉
 HOLDX_V1_JS_RE = re.compile(r'/\*holdx\*/\(function\(\)\{.*?\n\}\)\(\);\n(?=/\* ===== 全市場清單外部化)', re.S)
 HOLDX_V1_CSS_RE = re.compile(r'<style id="holdx">.*?</style>', re.S)
@@ -564,7 +551,7 @@ SEO_JSONLD = (
     '"url":"https://kajo-u8s.github.io/stock-tracker/",'
     '"applicationCategory":"FinanceApplication","operatingSystem":"Web",'
     '"inLanguage":"zh-Hant",'
-    '"description":"把股市常聽到的說法拿台股資料驗一遍，算你有沒有贏 0050，'
+    '"description":"每天更新市場溫度、個股推薦分數和退場分數，也把股市常聽到的說法拿資料驗一遍，'
     '另附每日市場溫度與個股數據。非投資建議。",'
     '"offers":{"@type":"Offer","price":"0","priceCurrency":"TWD"}}</script>'
 )
@@ -852,7 +839,7 @@ def patch_canonical(html, fname):
 BRANDBAR_HTML = (
     '<header class="brandbar"><span class="brandlogo">'
     '<img src="icon-180.png" alt=""><i aria-hidden="true"></i></span>'
-    '<span class="brandname">Stock Tracker<small>股市說法驗證</small></span>'
+    '<span class="brandname">Stock Tracker<small>台股每日觀察</small></span>'
     '__STAT__'
     '</header>'
     '<script id="brandbarjs">(function(){var b=document.querySelector(".brandbar");'
@@ -1049,7 +1036,7 @@ BAR_ICON_SVGS = {
 # 升級遷移：把各頁已注入的舊版圖示還原回 emoji，再由 BAR_ICON_SVGS 注入新版。
 # 兩種舊變體：(a) #48 純線條（無 aria）；(b) #75 線條(.il)+實心(.if) 雙 SVG。
 # 分頁文字被隱藏 → 在 <a> 補 aria-label（只在還沒有 aria-label 時加，冪等）。
-TAB_ARIA = {'index': '今天', 'stocks': '個股', 'perspectives': '觀點', 'news': '消息'}
+TAB_ARIA = {'index': '今天', 'stocks': '推薦', 'perspectives': '觀點', 'news': '消息'}
 TAB_ARIA_RE = re.compile(
     r'(<a class="tab[^"]*" href="(index|stocks|perspectives|news)\.html")(?=>)')
 BAR_STYLE = (
@@ -2254,124 +2241,20 @@ def patch_ask(html):
     return html, changed
 
 
-# ---------------------------------------------------------------- 股癌摘要
-# 取消每日 AI 簡報，改放股癌最新一集的重點。簡介來自 fetch_gooaye.py 抓的
-# 節目 RSS（主持人自己寫的 show notes），不是逐字稿——股癌沒有公開逐字稿，
-# 要真的總結內容得跑語音辨識，成本與版權都不划算。
-# 「今日歸納」那格保留：它一行、而且是大盤分數的說明，不算簡報本身。
-_BRIEF_RE = re.compile(
-    r'<h2>每日\s*AI\s*簡報[^<]*</h2>\s*<div class="brief">.*?</div>', re.S)
-# 既有的 SoundOn 連結，或上一輪我們插進去的區塊——兩種都吃，才能重複執行
-# 前面那個可選的 <h2> 要包住整個交替，不能只掛在其中一支：
-# 只掛在後面那支的話，退場路徑（比對到 <a>）每跑一次就會再疊一個標題。
-_POD_RE = re.compile(
-    r'(?:<h2>[^<]*股癌</h2>)?'
-    r'(?:<a href="https://(?:player\.soundon\.fm|open\.spotify\.com)/[^"]*"'
-    r'[^>]*class="box"[^>]*>.*?</a>'
-    r'|<div id="gooaye".*?</div></div>)', re.S)
-# 「去聽」一律連到 Spotify（使用者要求）。gooaye.json 的 spotify_url 由
-# fetch_gooaye.py 找；找不到的時候退回 Spotify 上的股癌節目頁（最新一集
-# 就在最上面），所以不論哪一種情況都不會是死連結。
-SPOTIFY_SHOW_URL = "https://open.spotify.com/show/1zWxx5pKk0XBEzMupVC7UZ"
-# 簡報拿掉之後，這句話沒有對象了
-_BRIEF_REF = "真偽與合理性以上方 AI 簡報為準。"
-# 「今日歸納」也拿掉：它本來是簡報的收斂，簡報沒了就沒有對象。
-# 用 .*? 收斂：這格裡只有一個 <span>，第一個 </div> 就是它自己的結尾。
-_TAKEAWAY_RE = re.compile(
-    r'<div class="box"[^>]*>\s*\U0001F9FE\s*<b>今日歸納</b>.*?</div>', re.S)
+# ------------------------------------------------- 消息頁：拿掉簡報、歸納和 Podcast
+_NEWS_DROP = [re.compile(x, re.S) for x in (
+    r'<h2>每日\s*AI\s*簡報[^<]*</h2>\s*<div class="brief">.*?</div>',
+    r'<div class="box"[^>]*>\s*\U0001F9FE\s*<b>今日歸納</b>.*?</div>',
+    r'(?:<h2>[^<]*股癌</h2>)?(?:<a href="https://(?:player\.soundon\.fm|open\.spotify\.com)/[^"]*"[^>]*class="box"[^>]*>.*?</a>'
+    r'|<div id="gooaye".*?</div></div>)')]
 
 
-_EP_RE = re.compile(r"(EP\d+)")
-
-
-def _spotify_link():
-    """(網址, 集數)：gooaye.json 找得到 Spotify 網址就用它，否則用節目頁。"""
-    try:
-        d = json.load(open("gooaye.json", encoding="utf-8"))
-    except Exception:                                     # noqa: BLE001
-        d = {}
-    u = d.get("spotify_url") or ""
-    if u.startswith("https://open.spotify.com/"):
-        return u, d.get("episode") or ""
-    return SPOTIFY_SHOW_URL, ""
-
-
-def _plain_link(matched):
-    """退回「只有一顆去聽連結」的樣子。
-
-    不能直接把 matched 原樣送回去：上一輪可能已經把它換成我們的區塊，
-    那樣就會把舊內容（包含被誤收進來的業配）一路留著。統一重建。
-    連結一律指向 Spotify；集數標籤跟著連結走，免得「寫 EP700、點進去是 EP701」。
-    """
-    url, ep = _spotify_link()
-    if not ep and "/episode/" not in url:
-        m = _EP_RE.search(matched)
-        ep = m.group(1) if m else ""
-    label = ("最新一集：%s" % ep) if ep else "最新一集"
-    return ('<h2>股癌</h2>'
-            '<a href="%s" target="_blank" rel="noopener" class="box" '
-            'style="display:block;text-decoration:none">\U0001F399\uFE0F %s'
-            '<span class="muted" style="margin-left:8px;font-size:12px">'
-            '點了去 Spotify 聽</span></a>' % (html_escape(url), label))
-
-
-def _gooaye_block(matched):
-    """有 gooaye.json 就渲染重點；沒有就退回一顆乾淨的「去聽」連結。"""
-    try:
-        d = json.load(open("gooaye.json", encoding="utf-8"))
-    except Exception:                                     # noqa: BLE001
-        return _plain_link(matched)
-    lines = [x for x in (d.get("summary") or []) if x]
-    if not lines or not d.get("url"):
-        return _plain_link(matched)
-    # 出處要寫清楚：節目簡介是主持人寫的，語音辨識摘要是機器整理的，
-    # 後者會有辨識與歸納的誤差，不能讓讀者以為是原文
-    note = "摘自節目簡介"
-    # 去聽的連結指到 Spotify：找得到單集就直接開那一集，找不到就開節目頁
-    sp_url = d.get("spotify_url") or ""
-    if not sp_url.startswith("https://open.spotify.com/"):
-        sp_url = SPOTIFY_SHOW_URL
-    sp_label = ("去 Spotify 聽完整這集" if "/episode/" in sp_url
-                else "去 Spotify 聽股癌")
-    ep = html_escape(d.get("episode") or "最新一集")
-    # 節目標題常常就是「EP693 | 🍖」，集數再印一次是重複；把集數從標題前綴
-    # 拿掉，剩下的才是真正的標題內容
-    title = (d.get("title") or "").strip()
-    if d.get("episode"):
-        title = re.sub(r"^\s*" + re.escape(d["episode"]) + r"\s*[|｜\-－:：]?\s*",
-                       "", title, flags=re.I)
-    title = html_escape(title.strip())
-    # pubDate 是 "Wed, 02 Sep 2026 07:30:19 GMT"，時分秒對讀者沒意義，只留日期
-    when = re.sub(r"\s+\d{2}:\d{2}:\d{2}.*$", "", (d.get("published") or "").strip())
-    when = html_escape(when)
-    body = "".join(
-        '<div style="margin-top:6px">%s</div>' % html_escape(x) for x in lines)
-    return (
-        '<h2>股癌</h2>'
-        '<div id="gooaye" class="box" style="border-left:3px solid var(--accent)">'
-        '<div><b>%s</b>%s'
-        '<span class="muted" style="margin-left:8px;font-size:12px">%s</span></div>'
-        '%s'
-        '<div style="margin-top:10px">'
-        '<a href="%s" target="_blank" rel="noopener">\u25B6 %s</a>'
-        '</div>'
-        '<div class="muted" style="margin-top:6px;font-size:12px">'
-        '%s・非投資建議</div>'
-        '</div>' % (ep,
-                    (' <span style="margin-left:6px">%s</span>' % title) if title else '',
-                    when, body, html_escape(sp_url), sp_label, note))
-
-
-def patch_gooaye(html, fname):
+def patch_news(html, fname):
     if fname != "news.html":
         return html, False
     before = html
-    html = _BRIEF_RE.sub("", html, count=1)
-    html = _TAKEAWAY_RE.sub("", html, count=1)
-    m = _POD_RE.search(html)
-    if m:
-        html = html[:m.start()] + _gooaye_block(m.group(0)) + html[m.end():]
-    html = html.replace(_BRIEF_REF, "")
+    for rx in _NEWS_DROP:
+        html = rx.sub("", html, count=1)
     return html, html != before
 
 
@@ -2748,8 +2631,8 @@ def patch(html, fname):
     html, pc = patch_pctl(html, fname)
     changed = changed or pc
 
-    # 1b4) 消息頁：取消每日 AI 簡報，改放股癌最新一集重點
-    html, gy = patch_gooaye(html, fname)
+    # 1b4) 消息頁：取消每日 AI 簡報，Podcast 也不放
+    html, gy = patch_news(html, fname)
     changed = changed or gy
 
     # 1c) 頂部狀態列底色對齊頁面（消除色差「分開」）

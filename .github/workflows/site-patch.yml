@@ -20,7 +20,6 @@ on:
     paths:
       - "**.html"
       - "scripts/patch_site.py"        # 補丁邏輯一改也自動套到現有 HTML
-      - "scripts/fetch_gooaye.py"      # 股癌抓取邏輯一改也重跑
       - "scripts/score_history.py"     # 分數歷史邏輯一改也重跑
       - "scripts/gen_stock_pages.py"   # 個股頁產生器一改也重產
       - "universe.json"                # 引擎每天更新分數 → 重產個股頁
@@ -56,7 +55,6 @@ jobs:
           for i in 1 2 3 4 5; do
             git fetch origin main
             git reset --hard origin/main
-            python scripts/fetch_gooaye.py      # 先更新股癌最新一集（抓不到就沿用舊的）
             python scripts/score_history.py     # 記下今天的大盤分數（算百分位要用）
             python scripts/gen_stock_pages.py   # 再產頁
             # 盤前分數：引擎每天 08:1x 推完首頁就是最準的時機，搭這班車注入（開盤前才算；
@@ -67,7 +65,7 @@ jobs:
               echo "第 $i 輪：無需變更，完成。"; exit 0
             fi
             git add -A
-            git commit -m "自動補丁：favicon + 分頁標題 + 股癌最新一集 [skip ci]"
+            git commit -m "自動補丁：favicon + 分頁標題 [skip ci]"
             if git push origin main; then
               echo "第 $i 輪：已補丁並推送，完成。"; exit 0
             fi
