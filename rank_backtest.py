@@ -17,6 +17,7 @@ r"""推薦排序回測：stock.recommend() 的排序規則，放回過去會不�
   py -X utf8 rank_backtest.py --refresh  # 重抓 Yahoo 歷史（預設快取 1 天）
   py -X utf8 rank_backtest.py --hold 250 # 改持有天數（長線看 120/250）
   py -X utf8 rank_backtest.py --report   # 更新網站名單報告（data/rank_report.json）
+  py -X utf8 rank_backtest.py --report --weekly   # 同上，未滿 7 天就跳過（run_daily.ps1 每天呼叫）
 快取：data/cache_rank_universe.json（約 20MB，首次抓約 5 分鐘）。
 """
 from __future__ import annotations
@@ -93,9 +94,35 @@ def load_universe(refresh=False):
         raise SystemExit("抓不到 0050 歷史")
     db["0050.TW"] = {"t": h["timestamps"], "p": h["adjclose"], "c": h["close"],
                      "v": h["volume"], "m": "idx"}
-    with open(CACHE, "w", encoding="utf-8") as f:
-        json.dump(db, f)
+    need = 0.9 * (_last_report().get("n_stocks") or 0)
+    if len(db) - 1 < need:      # Yahoo 限流時會少一大截，拿殘缺的股票池算會算出假成績
+        raise SystemExit("只抓到 %d 檔（上次的九成是 %d），保留舊報告" % (len(db) - 1, need))
+    _dump(CACHE, db)
     return db
+
+
+def _dump(path, obj):
+    """先寫暫存檔再換名：排程中途被砍也不會留下壞檔。"""
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(obj, f, ensure_ascii=False)
+    os.replace(path + ".tmp", path)
+
+
+def _last_report():
+    try:
+        with open(cfg.RANK_REPORT, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def report_due(days, today=None):
+    """上次報告距今滿 days 天（或沒有報告）才需要重跑。"""
+    try:
+        last = dt.date.fromisoformat(_last_report()["generated"])
+    except (KeyError, ValueError):
+        return True
+    return ((today or dt.date.today()) - last).days >= days
 
 
 def align(rec, didx, n):
@@ -312,9 +339,8 @@ def write_report(db):
     out = []
     for HOLD in (20, 60, 120, 250):
         out.append(report_row(run(db)["現行(線上)"], HOLD, STEP))
-    with open(cfg.RANK_REPORT, "w", encoding="utf-8") as f:
-        json.dump({"generated": dt.date.today().isoformat(), "n_stocks": len(db) - 1,
-                   "topn": TOPN, "rows": out}, f, ensure_ascii=False)
+    _dump(cfg.RANK_REPORT, {"generated": dt.date.today().isoformat(), "n_stocks": len(db) - 1,
+                            "topn": TOPN, "rows": out})
     log("已寫 %s" % cfg.RANK_REPORT)
 
 
@@ -323,6 +349,9 @@ if __name__ == "__main__":
     if "--hold" in args:                     # 長線：例 --hold 250（持有一年）
         HOLD = int(args[args.index("--hold") + 1])
     if "--report" in args:                   # 更新網站「名單怎麼選」報告的數字
-        write_report(load_universe(refresh="--refresh" in args))
+        if "--weekly" in args and not report_due(7):
+            log("名單回測未滿 7 天，不用重跑")
+        else:
+            write_report(load_universe(refresh="--refresh" in args))
     else:
         run(load_universe(refresh="--refresh" in args), sens="--sens" in args)

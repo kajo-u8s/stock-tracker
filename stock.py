@@ -734,6 +734,7 @@ def recommend(env, shared, universe, n=None):
       • dd 是唯一穩定的因子，且持有越久越強：IC 20 日 +0.047（t 2.1）→ 60 日 +0.082
         → 120 日 +0.104（t 4.2、82% 期數為正、前後半段皆正）
       • 本版對 0050 超額：20 日 +0.15%／60 日 +2.12%／120 日 +3.97%（beta ≈1.1）
+        ⚠ 2026-12-22 多三週資料重跑：120 日只剩 +0.86%、250 日 −14.5%，對起訖日很敏感；最新數字看 rank_report.json
       • 加入低波動雖能把 beta 壓到 0.5，但長線報酬大幅落後（120 日 −10%、250 日 −29%），故不用
       • 持有一年（250 日）沒有任何題材池策略贏 0050（池等權 −15.5%）——長線核心仍是 0050
     |t| 多 <2、期間僅約 4 年單一多頭，不是聖杯。
@@ -1271,8 +1272,9 @@ def _rec_record_line() -> str:
     try:
         with open(cfg.RANK_REPORT, encoding="utf-8") as f:
             r = {x["hold"]: x for x in json.load(f)["rows"]}[120]
-        txt = "回測：持有約 6 個月平均比 0050 %s %.1f%%，但只有 %.0f%% 的時候贏。" % (
-            "多" if r["excess"] >= 0 else "少", abs(r["excess"]) * 100, r["win"] * 100)
+        txt = "回測：持有約 6 個月平均比 0050 %s %.1f%%，%s %.0f%% 的時候贏。" % (
+            "多" if r["excess"] >= 0 else "少", abs(r["excess"]) * 100,
+            "但只有" if r["excess"] >= 0 and r["win"] < 0.5 else "有", r["win"] * 100)
     except Exception:                                   # noqa: BLE001 — 沒有回測就只放提醒
         txt = ""
     return ('<div class="muted" style="font-size:12.5px;margin:-4px 0 10px;line-height:1.6">%s'

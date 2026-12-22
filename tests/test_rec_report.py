@@ -36,3 +36,16 @@ def test_stock_report_flags_far_from_high_and_weak_trend():
         assert w in txt
     h = rec_report.stock_html(1, 1, r, hist, None, str)
     assert 'id="s1101"' in h and "5 張" in h
+
+
+def _rank(ex, win):
+    row = {"start": "2023-01-16", "n_indep": 7, "pick": 0.1, "bench": 0.1 - ex, "excess": ex, "win": win, "worst": -0.5}
+    return {"rows": [dict(row, hold=h) for h in (120, 250)], "n_stocks": 600, "topn": 8, "generated": "2026-12-22"}
+
+
+def test_conclusion_wording_follows_the_numbers():
+    def text(ex, win):
+        return rec_report.logic_html([], {}, _rank(ex, win), {}, str)
+    assert "靠少數幾次大贏" in text(0.01, 0.44)
+    assert "靠少數幾次大贏" not in text(-0.02, 0.44) and "平均比 0050 少" in text(-0.02, 0.44)
+    assert "但只有" not in text(0.03, 0.6)

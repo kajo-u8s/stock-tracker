@@ -64,11 +64,12 @@ def logic_html(recs: List[Dict], funnel: Dict, rank: Optional[Dict], track: Dict
     by = {r["hold"]: r for r in (rank or {}).get("rows", [])}
     if 120 in by and 250 in by:
         a, b = by[120], by[250]
+        lucky = a["excess"] > 0 and a["win"] < 0.5      # 平均贏、但多數時候輸
         out.append(_card("先講結論", (
-            '持有約 6 個月，名單平均比 0050 %s <b>%.1f%%</b>，但只有 <b>%.0f%%</b> 的時候贏，'
-            '等於靠少數幾次大贏拉高平均。持有滿一年平均%s 0050 <b>%.1f%%</b>。'
+            '持有約 6 個月，名單平均比 0050 %s <b>%.1f%%</b>，%s <b>%.0f%%</b> 的時候贏%s。持有滿一年平均%s 0050 <b>%.1f%%</b>。'
             '證據還不足以說這份名單真的比較好，<b>核心部位放 0050 就夠了</b>。')
-            % ("多" if a["excess"] >= 0 else "少", abs(a["excess"]) * 100, a["win"] * 100,
+            % ("多" if a["excess"] >= 0 else "少", abs(a["excess"]) * 100,
+               "但只有" if lucky else "有", a["win"] * 100, "，等於靠少數幾次大贏拉高平均" if lucky else "",
                "贏" if b["excess"] >= 0 else "輸", abs(b["excess"]) * 100)))
 
     f = funnel or {}
