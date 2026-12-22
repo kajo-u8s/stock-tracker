@@ -10,7 +10,7 @@ from typing import Dict, List
 import config as cfg
 from config import PILLAR_WEIGHTS
 
-_LIGHT_LABEL = {"green": "偏多／加碼", "amber": "中性", "red": "偏空／保守", "gray": "無資料"}
+_LIGHT_LABEL = {"green": "偏正面", "amber": "中性", "red": "偏負面", "gray": "無資料"}
 
 # HTML 靜態骨架（不含 Python 變數，避免大括號轉義問題；資料以 JSON 注入）
 _HEAD = """<!DOCTYPE html>
@@ -19,7 +19,7 @@ _HEAD = """<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta http-equiv="refresh" content="__REFRESH__">
-<title>市場進場儀表板</title>
+<title>Stock Tracker</title>
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
 <script>window.echarts||document.write('<script src="https://unpkg.com/echarts@5.5.0/dist/echarts.min.js"><\\/script>');</script>
 <style>
@@ -99,7 +99,7 @@ const fmt=v=>(v>0?'+':'')+v.toFixed(1);
   const g=echarts.init(el,null,{renderer:'canvas'});
   g.setOption({series:[{type:'gauge',min:0,max:100,radius:'100%',center:['50%','62%'],
     startAngle:210,endAngle:-30,
-    axisLine:{lineStyle:{width:16,color:[[0.35,'#ea5455'],[0.45,'#f6862a'],[0.58,'#f6a821'],[0.70,'#7cc24a'],[1,'#28c76f']]}},
+    axisLine:{lineStyle:{width:16,color:[[0.35,'#2f7cc4'],[0.45,'#8fb8de'],[0.58,'#c3ccd6'],[0.70,'#e6b56c'],[1,'#d98a2b']]}},
     pointer:{width:5,length:'62%',itemStyle:{color:'#2f7cc4'}},
     axisTick:{show:false},splitLine:{length:14,lineStyle:{color:'#39414f'}},
     axisLabel:{color:'#7a8a99',fontSize:10,distance:-30},
@@ -145,8 +145,8 @@ def _esc(s: str) -> str:
 
 
 # PWA：加入主畫面變成 App（圖示、全螢幕、離線）。放進每頁 <head>。
-_OG_DESC = ("幾十項指標 → 一個 0–100 進場分數。法人 vs 散戶背離、景氣循環、AI 噴發偵測、"
-            "個股搜尋（上市＋上櫃）、推薦回測。每日自動更新・非投資建議。")
+_OG_DESC = ("把股市常聽到的說法拿台股資料驗一遍，算你有沒有贏 0050。"
+            "另附每日市場溫度與個股數據。非投資建議。")
 _OG_BASE = cfg.SITE_URL.rstrip("/")
 PWA_HEAD = ('<link rel="manifest" href="manifest.webmanifest">'
             '<meta name="theme-color" content="#f5f8fb">'
@@ -158,12 +158,12 @@ PWA_HEAD = ('<link rel="manifest" href="manifest.webmanifest">'
             # SEO + 社群分享預覽（Threads/LINE/FB 連結會帶大圖）
             '<meta name="description" content="' + _OG_DESC + '">'
             '<meta property="og:site_name" content="Stock Tracker">'
-            '<meta property="og:title" content="Stock Tracker — 進場時機儀表板">'
+            '<meta property="og:title" content="Stock Tracker — 股市說法驗證">'
             '<meta property="og:description" content="' + _OG_DESC + '">'
             '<meta property="og:image" content="' + _OG_BASE + '/cover.png">'
             '<meta property="og:type" content="website">'
             '<meta name="twitter:card" content="summary_large_image">'
-            '<meta name="twitter:title" content="Stock Tracker — 進場時機儀表板">'
+            '<meta name="twitter:title" content="Stock Tracker — 股市說法驗證">'
             '<meta name="twitter:description" content="' + _OG_DESC + '">'
             '<meta name="twitter:image" content="' + _OG_BASE + '/cover.png">'
             '<script>if("serviceWorker" in navigator){addEventListener("load",function(){'
@@ -296,7 +296,7 @@ GLASS_SVG = ('<svg width="0" height="0" style="position:absolute;pointer-events:
 def nav(active="", include_css=False):
     """底部分頁列（iOS 風格）。消息＝首頁。回測收進大盤子頁，不在主分頁。
     active ∈ news/index/stocks（在回測頁傳 index，視為大盤子頁）。"""
-    tabs = [("index.html", "index", "📊", "進場"), ("stocks.html", "stocks", "📈", "個股"),
+    tabs = [("index.html", "index", "📊", "今天"), ("stocks.html", "stocks", "📈", "個股"),
             ("perspectives.html", "debate", "🗣️", "觀點"), ("news.html", "news", "📰", "消息")]
     items = "".join('<a class="tab%s" href="%s"><span class="ic">%s</span><span>%s</span></a>'
                     % (" on" if k == active else "", href, ic, lb) for href, k, ic, lb in tabs)
@@ -320,7 +320,7 @@ def _score_note(result: Dict) -> str:
     """分數由哪幾項組成、在過去紀錄裡排哪裡；只陳述數字，不形容。"""
     ps = [p for p in result.get("pillars", []) if p.get("weight")]
     tot = sum(p["weight"] for p in ps)
-    txt = "由 %s 加權而成；58 以上偏買方，42 以下偏保守。" % "、".join(
+    txt = "由 %s 平均而成，越高代表數據越正面。" % "、".join(
         "%s %.0f（占 %.0f%%）" % (_esc(p["name"]), p["score"], p["weight"] / tot * 100) for p in ps) if ps else ""
     if result.get("rank_pct") is not None:
         txt += "跟過去 %d 天比，高於其中約 %d%% 的日子。" % (result["rank_n"], result["rank_pct"])
@@ -336,44 +336,6 @@ def _load_json(name: str):
         return None
 
 
-def _record_section() -> str:
-    """「這個建議過去的成績」：無腦定額 vs 每條事先寫死的規則（0050、SPY 年化 IRR）。"""
-    ab = _load_json("advice_backtest.json")
-    out = ['<div class="section-title">這個建議過去的成績 '
-           '<a href="backtest.html" style="font-size:12px;color:#2478c8;font-weight:400;margin-left:8px">完整回測 →</a></div>']
-    if not ab or not ab.get("rules"):
-        out.append('<div class="note">回測資料準備中。</div>')
-        return "".join(out)
-    syms = [("0050.TW", "0050"), ("SPY", "SPY")]
-    out.append('<div class="card" style="grid-template-columns:1fr">'
-               '<table style="width:100%;border-collapse:collapse;font-size:13px">'
-               '<thead><tr style="color:var(--muted)"><th style="text-align:left;padding:5px 4px">做法（每月投一次）</th>'
-               + "".join('<th style="text-align:right">%s 年化</th>' % lb for _, lb in syms) + '</tr></thead><tbody>')
-    first = next(iter(ab["rules"].values()))
-    out.append('<tr><td style="padding:5px 4px">無腦定額</td>' + "".join(
-        '<td style="text-align:right">%s</td>' % _pct(first["assets"].get(s, {}).get("irr_dca")) for s, _ in syms) + '</tr>')
-    for r in ab["rules"].values():
-        tag = ('<span style="color:var(--green);font-weight:700">已採用</span>' if r.get("adopted")
-               else '<span style="color:var(--muted)">未採用</span>')
-        n = sum(v.get("n_trigger", 0) for v in r["assets"].values()) // max(1, len(r["assets"]))
-        out.append('<tr style="border-top:1px solid rgba(127,127,127,.15)"><td style="padding:5px 4px">'
-                   '觸發「%s」時多投 1 倍 %s<br><span style="font-size:11px;color:var(--muted)">%s 期間觸發 %d 個月%s</span></td>'
-                   % (_esc(r["label"]), tag, _esc(ab.get("period", "")), n, _esc(_half_note(r)))
-                   + "".join('<td style="text-align:right">%s</td>' % _pct(r["assets"].get(s, {}).get("irr_rule"))
-                             for s, _ in syms) + '</tr>')
-    out.append('</tbody></table><div class="note" style="margin-top:8px">規則事先寫死、不調參；'
-               '要在 0050 與 SPY、前後兩半段都不輸無腦定額才採用；某半段沒觸發過就等於平手，那一半不算驗證過。照分數高低加減碼的做法回測輸給無腦定額，所以不採用。'
-               '過去績效不代表未來。</div></div>')
-    return "".join(out)
-
-
-def _half_note(r: Dict) -> str:
-    ev = next(iter(r.get("assets", {}).values()), {})
-    if not ev.get("n_trigger") or ev.get("n_h2") is None:
-        return ""
-    return "（前半 %d、後半 %d）" % (ev["n_h1"], ev["n_h2"])
-
-
 def _pct(v) -> str:
     return "—" if v is None else "%.1f%%" % (v * 100)
 
@@ -383,12 +345,12 @@ def render_details(result: Dict, indicators: List[Dict], meta: Dict,
     """details.html：首頁移下來的支柱、AI 泡沫、景氣時鐘、條件式預期與全部指標卡。"""
     from config import REFRESH_SECONDS
     parts: List[str] = [_HEAD.replace("__REFRESH__", str(REFRESH_SECONDS))
-                        .replace("<title>市場進場儀表板</title>", "<title>指標細節</title>")]
+                        .replace("<title>Stock Tracker</title>", "<title>指標細節</title>")]
     parts.append(nav("index", include_css=True))
     parts.append('<div class="wrap">')
     parts.append('<h1>指標細節 <span style="font-size:14px;color:var(--muted)">溫度計是怎麼算出來的</span></h1>')
     parts.append('<div class="sub"><a href="index.html">← 回首頁</a>　資料時間：%s　｜　'
-                 '各支柱和未來報酬的關聯都還在雜訊範圍內，占比是設計上的選擇，不是證明過有效；不計分的支柱只展示</div>'
+                 '各支柱和未來報酬的關聯都還在雜訊範圍內，所以三項占比相同，沒有哪一項證明過該多占；不計分的支柱只展示</div>'
                  % _esc(meta.get("generated_at", "")))
     # Pillars
     parts.append('<div class="pillars">')
@@ -496,7 +458,7 @@ def render_details(result: Dict, indicators: List[Dict], meta: Dict,
                          '<div><div class="name">%s</div><div class="val">%s</div></div></div>'
                          % (ind["light"], _esc(ind["name"]), _esc(ind["value_display"])))
             parts.append('<div class="barwrap"><div class="bar"><i style="width:%.0f%%;background:var(--%s)"></i></div>'
-                         '<div class="scoretxt">進場機會分數 %.0f / 100</div></div>'
+                         '<div class="scoretxt">分數 %.0f / 100</div></div>'
                          % (ind["score"], ind["light"], ind["score"]))
             parts.append('<div class="spark" id="spark-%s"></div>' % _esc(ind["key"]))
             parts.append('<div class="note">%s</div>' % _esc(ind["note"]))
@@ -522,7 +484,7 @@ def render(result: Dict, indicators: List[Dict], score_history: List, meta: Dict
     parts.append(nav("index", include_css=True))
     parts.append('<div class="wrap">')
 
-    parts.append('<h1>市場進場儀表板 <span style="font-size:14px;color:var(--muted)">台股・美股</span></h1>')
+    parts.append('<h1>今天</h1>')
     parts.append('<div class="sub">資料時間：%s　｜　每天開盤前自動更新・非投資建議</div>'
                  % _esc(meta.get("generated_at", "")))
 
@@ -531,28 +493,38 @@ def render(result: Dict, indicators: List[Dict], score_history: List, meta: Dict
         parts.append('<div class="warn">部分資料源本次無法取得，已自動跳過並重新分配權重：%s</div>'
                      % _esc("、".join(failed)))
 
-    # ① 今天怎麼做（讀者真正要做的決定；預設定額照扣，只有通過回測的規則才偏離）
+    # ① 今天怎麼做：永遠定額照扣（docs/FROZEN_RULES.md）
     adv = result.get("advice") or {"action": "定額照扣", "why": "", "mult": 1.0}
-    _acol = "green" if adv.get("mult", 1.0) > 1 else "accent"
     parts.append('<div class="card" id="advice" style="grid-template-columns:1fr;margin:10px 0 14px">'
                  '<div style="font-size:12.5px;color:var(--muted)">今天怎麼做</div>'
-                 '<div style="font-size:26px;font-weight:800;margin:4px 0 6px;color:var(--%s)">%s</div>'
-                 '<div style="font-size:13.5px;line-height:1.7">%s</div>'
-                 '<div style="font-size:11.5px;color:var(--muted);margin-top:6px">'
-                 '下面的溫度計描述市場現在的狀態，<b>不是</b>買賣訊號；建議只在有回測證據時才會改變。</div></div>'
-                 % (_acol, _esc(adv.get("action", "")), _esc(adv.get("why", ""))))
+                 '<div style="font-size:26px;font-weight:800;margin:4px 0 6px;color:var(--accent)">%s</div>'
+                 '<div style="font-size:13.5px;line-height:1.7">%s</div></div>'
+                 % (_esc(adv.get("action", "")), _esc(adv.get("why", ""))))
+
+    # 本週驗證的說法＋算自己的輸贏
+    cl = result.get("claim")
+    if cl:
+        import claims_page
+        parts.append('<div class="section-title">本週驗證</div>'
+                     '<a class="card" id="claim" href="claims.html#%s" style="grid-template-columns:1fr;text-decoration:none;color:inherit">'
+                     '<div style="font-size:18px;font-weight:800">%s</div><div style="margin:8px 0">%s</div>'
+                     '<div style="font-size:13.5px;line-height:1.7">%s</div>'
+                     '<div style="margin-top:8px;font-size:13px;font-weight:700;color:var(--accent)">看全部說法 →</div></a>'
+                     % (_esc(cl["id"]), _esc(cl["q"]), claims_page.badge(cl["v"]), _esc(cl["a"])))
+    parts.append('<a class="card" id="mine" href="mine.html" style="grid-template-columns:1fr;text-decoration:none;color:inherit;margin-top:14px">'
+                 '<div style="font-size:18px;font-weight:800">你有沒有贏 0050？</div>'
+                 '<div style="font-size:13.5px;line-height:1.7;margin-top:6px">填你買了什麼、哪天買，馬上算給你看。資料只留在你的裝置。</div>'
+                 '<div style="margin-top:8px;font-size:13px;font-weight:700;color:var(--accent)">開始算 →</div></a>')
 
     # ② 市場溫度計
-    parts.append('<div class="section-title">市場溫度計</div>')
+    parts.append('<div class="section-title">市場溫度</div>'
+                 '<div class="note" style="margin:-4px 0 8px">描述市場現在的狀態，不是買賣訊號。</div>')
     # Hero
-    band_color = {"遍地黃金區": "green", "機會偏多區": "green", "中性區": "amber",
-                  "偏熱謹慎區": "red", "過熱危險區": "red",
-                  "恐慌觀望區": "red", "恐慌亂流區": "red",
-                  "偏弱謹慎區": "red", "轉弱警戒區": "red"}.get(result["band"], "amber")
+    band_color = {"很暖區": "green", "偏暖區": "green", "偏冷區": "red", "很冷區": "red"}.get(result["band"], "amber")
     parts.append('<div class="hero"><div id="gauge"></div><div class="verdict">')
     parts.append('<span class="badge" style="background:var(--%s);color:#ffffff">%s</span>'
                  % (band_color, _esc(result["band"])))
-    parts.append('<h2>進場分數 %.1f</h2>' % result["composite"])
+    parts.append('<h2>市場溫度 %.1f</h2>' % result["composite"])
     parts.append('<p>%s</p>' % _esc(result["action"]))
     if result.get("band_orig") or result.get("band_reason") == "hot":
         _rlab = {"panic": "恐慌", "hot": "過熱", "weak": "轉弱"}.get(result.get("band_reason"), "")
@@ -564,9 +536,9 @@ def render(result: Dict, indicators: List[Dict], score_history: List, meta: Dict
                      '<span style="white-space:nowrap;font-size:11.5px">'
                      '<span style="display:inline-block;width:9px;height:9px;border-radius:2px;'
                      'background:%s;margin-right:3px"></span>%s</span>' % (c, t)
-                     for c, t in [("var(--red)", "0–35 宜保守"), ("#f6862a", "35–45 謹慎"),
-                                  ("var(--amber)", "45–58 中性"), ("#7cc24a", "58–70 機會"),
-                                  ("var(--green)", "70–100 遍地黃金")])
+                     for c, t in [("var(--red)", "0–35 很冷"), ("#f6862a", "35–45 偏冷"),
+                                  ("var(--amber)", "45–58 中性"), ("#7cc24a", "58–70 偏暖"),
+                                  ("var(--green)", "70–100 很暖")])
                  + '</div>')
     if result.get("news_delta"):
         _nd = result["news_delta"]
@@ -587,14 +559,11 @@ def render(result: Dict, indicators: List[Dict], score_history: List, meta: Dict
                      '綜合分數走勢將於累積數日後顯示</div>')
     parts.append('</div></div>')
 
-    # ③ 這個建議過去的成績
-    parts.append(_record_section())
-
     # ④ 入口卡
     first = ""
     if perspectives and perspectives[0].get("monologue"):
         first = perspectives[0]["monologue"][0]
-    cards = [("stocks.html", "📈 長線強勢股名單", "離一年高點最近的強勢股，持有 3–6 個月參考，附 0050 對照。"),
+    cards = [("stocks.html", "📈 強勢股觀察名單", "大公司裡離一年高點最近的 20 檔，每季換一次。規則已鎖住，輸贏都公開。"),
              ("perspectives.html", "🗣️ 盤後碎念", ("「%s」" % first) if first else "機器照當日數據寫的一段話。"),
              ("details.html", "🔎 全部指標與支柱", "恐慌、總經、籌碼、趨勢、估值 %d 項指標，AI 泡沫、景氣循環。"
               % result.get("n_indicators", 0))]
@@ -607,7 +576,7 @@ def render(result: Dict, indicators: List[Dict], score_history: List, meta: Dict
 
     # Footer
     parts.append('<div class="foot">')
-    parts.append('<div class="legend"><span>🟢 數據偏買方</span><span>🟡 中性</span><span>🔴 偏保守</span></div>')
+    parts.append('<div class="legend"><span>🟢 數據偏正面</span><span>🟡 中性</span><span>🔴 數據偏負面</span></div>')
     parts.append('資料來源：Yahoo Finance、美國勞工統計局(BLS) CPI、美國財政部殖利率曲線、'
                  '臺灣證交所(TWSE) 三大法人／融資融券／估值／成交量、櫃買中心(TPEX) 三大法人、'
                  '國家發展委員會 景氣對策信號。<br>')

@@ -8,7 +8,6 @@ data/advice_backtest.json，只有在兩個資產、前後兩半段都不輸定�
 """
 from __future__ import annotations
 
-import json
 from typing import Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 Key = Tuple[int, int]
@@ -110,66 +109,15 @@ def pillar_verdicts(pillar_hist: Dict[Key, Dict], twii_map: Dict, horizon: int =
     return out
 
 
-def _evidence(ev: Optional[Dict]) -> str:
-    """把回測證據有多薄講清楚；沒有細節就用保守說法。"""
-    if not ev or not ev.get("n_trigger"):
-        return "證據不厚"
-    t = "回測裡只觸發過 %d 個月" % ev["n_trigger"]
-    if ev.get("n_h2") == 0:
-        t += "，而且都在前半段、後半段一次也沒有"
-    return t + "，證據不厚"
-
-
-def today_advice(dd: Optional[float], score: Optional[float], adopted: List[str],
-                 day=None, evidence: Optional[Dict] = None) -> Dict:
-    """day＝本月判斷日（第一個交易日）；和回測一樣每月只判斷一次，月中不改。"""
-    when = "%d/%d（每月第一個交易日判斷一次）" % (day.month, day.day) if day else ""
-    for rule in adopted:
-        if rule in RULES and triggered(rule, dd, score):
-            return {"action": "定額照扣，有閒錢可以多買一些",
-                    "why": ("%s觸發「%s」。這個規則在 0050 與 SPY 的回測都小贏無腦定額，但%s："
-                            "只用閒錢，別借錢、別動生活費。"
-                            % (when, RULES[rule], _evidence((evidence or {}).get(rule)))),
-                    "rule": rule, "mult": EXTRA_MULT}
-    why = DEFAULT_WHY
-    if day and dd is not None and "deep_dd" in adopted:
-        why += "%s加權距一年高點 %.1f%%，沒有到 %.0f%% 的多買門檻。" % (when, dd * 100, DEEP_DD * 100)
-    return {"action": "定額照扣", "why": why, "rule": None, "mult": 1.0}
-
-
-def load_adopted(path: str) -> List[str]:
-    try:
-        with open(path, encoding="utf-8") as f:
-            d = json.load(f)
-        return [k for k, v in (d.get("rules") or {}).items() if v.get("adopted")]
-    except Exception:                                    # noqa: BLE001 — 缺檔/壞檔 → 不偏離
-        return []
-
-
-def _load_evidence(path: str) -> Dict[str, Dict]:
-    try:
-        with open(path, encoding="utf-8") as f:
-            return {k: next(iter(v["assets"].values()), {}) for k, v in json.load(f)["rules"].items()}
-    except Exception:                                    # noqa: BLE001
-        return {}
-
-
-def month_first(closes: List[Tuple[object, float]]):
-    """資料裡最近一個月的第一個交易日 → (日期, 距一年高點)；不足 252 筆回 (日期或 None, None)。"""
-    rows = [(d, p) for d, p in closes if p is not None]
-    if not rows:
-        return None, None
-    key = (rows[-1][0].year, rows[-1][0].month)
-    day = next(d for d, _ in rows if (d.year, d.month) == key)
-    return day, dd_by_month(rows, [key]).get(key)
-
-
-def for_today(yh: Dict, scores: Dict[str, float], path: str) -> Dict:
-    """scores＝{日期 YYYY-MM-DD: 原始分數}；取判斷日當天的分數，沒有就不用分數規則。"""
-    import datetime as dt
+def for_today(yh: Dict) -> Dict:
+    """永遠定額照扣；大盤距一年高點跌逾 20% 時改成提醒別停扣（docs/FROZEN_RULES.md）。"""
     h = (yh or {}).get("twii") or {}
-    closes = [(dt.datetime.fromtimestamp(t, dt.timezone.utc).date(), p)
-              for t, p in zip(h.get("timestamps") or [], h.get("close") or [], strict=False)]
-    day, dd = month_first(closes)
-    score = (scores or {}).get(day.isoformat()) if day else None
-    return today_advice(dd, score, load_adopted(path), day, _load_evidence(path))
+    px = [p for p in h.get("close") or [] if p is not None]
+    if len(px) >= 252:
+        dd = px[-1] / max(px[-252:]) - 1
+        if dd <= DEEP_DD:
+            return {"action": "定額照扣，別停", "rule": None, "mult": 1.0,
+                    "why": "加權指數距一年高點 %.0f%%。大跌時最常見的錯是停扣，停了就買不到便宜的時候；"
+                           "照原本的金額扣就好，不用加碼，也不用猜底。" % (dd * 100)}
+    return {"action": "定額照扣", "rule": None, "mult": 1.0,
+            "why": "我們驗過跌破月線就賣、均線交叉進出這些方法，都輸給一直抱著 0050。所以不管今天漲跌，照原本的金額扣。"}

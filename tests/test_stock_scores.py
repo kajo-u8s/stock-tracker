@@ -36,3 +36,16 @@ def test_score_note_states_parts_and_share():
          "rank_pct": 71, "rank_n": 160}
     t = dashboard._score_note(r)
     assert "籌碼 51（占 50%）" in t and "趨勢" not in t and "約 71%" in t
+
+
+def test_percentiles_handle_ties_and_missing():
+    assert stock.percentiles([10, None, 20, 20, 30]) == [12, None, 50, 50, 88]
+    assert stock.percentiles([None]) == [None]
+
+
+def test_since_counts_from_entry_close_not_signal():
+    day = 86400
+    h = {"timestamps": [day * 20000 + 3600, day * 20001 + 3600, day * 20002 + 3600], "adjclose": [100.0, 110.0, 121.0]}
+    sig = stock.dt.datetime.fromtimestamp(day * 20000, stock.dt.timezone.utc).date().isoformat()
+    assert abs(stock._since(h, sig) - 0.1) < 1e-9
+    assert stock._since({"timestamps": h["timestamps"][:1], "adjclose": [100.0]}, sig) is None

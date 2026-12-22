@@ -183,6 +183,8 @@ def foreign_claim(rows, db):
 
 def run(foreign=True):
     etf, twii = series("0050.TW"), series("^TWII", "30y", "close")
+    # Yahoo 的 0050 在 2014-01 有未還原的斷點（一天 −75%），用同一套規則清掉
+    etf = [(d, o, v) for (d, o, _), v in zip(etf, list_rule.clean([p for _, _, p in etf]), strict=True)]
     ma20, cross = ma_claims(etf)
     res = {"generated": dt.date.today().isoformat(), "ma20": ma20, "cross": cross,
            "us": us_claim(), "season": season_claim(twii)}

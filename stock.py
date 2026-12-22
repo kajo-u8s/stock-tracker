@@ -18,6 +18,7 @@ from __future__ import annotations
 import csv
 import datetime as dt
 import io
+import bisect
 import json
 import os
 import sys
@@ -356,7 +357,7 @@ def _stock_valuation(val, code, median_pb, median_yield):
     if median_pb:
         ratio = pb / median_pb
         score = A.piecewise(ratio, [(0.5, 82), (1, 58), (2, 46), (4, 34), (8, 24), (15, 16)])
-        parts = ["PB %.2f（大盤中位 %.1f 倍）" % (pb, ratio)]
+        parts = ["PB %.2f（全市場中位數的 %.1f 倍）" % (pb, ratio)]
         if yld is not None and median_yield:
             yr = yld / median_yield
             score = (score + A.piecewise(yr, [(0.3, 22), (0.7, 40), (1, 55), (1.5, 72), (2.5, 88)])) / 2
@@ -662,7 +663,7 @@ def compute_lite(code, env, shared):
         bits.append("題材:" + "/".join(themes))
     if flag:
         bits.append(flag)
-    analysis = ("、".join(bits) + "　→ " + action) if bits else action
+    analysis = "、".join(bits)
     return {"code": code, "name": val.get("name") or code, "score": score,
             "band": band, "action": action, "market": market, "analysis": analysis,
             "env": round(env) if env is not None else None,
@@ -739,75 +740,35 @@ def _rank_scores(feats):
     return [t / den for t in tot]
 
 
-def recommend(env, shared, universe, n=None):
-    """自動選股（長線版：近 52 週高點，2026-11-30 改）。
-
-    排序＝ 題材池內「距 52 週高點跌幅」越小越前面（RANK_FACTORS）；
-    濾網：近 20 日漲跌在 [STOCK_TOP_MIN_MOM20, STOCK_TOP_MAX_MOM20]、60 日波動 ≤ STOCK_TOP_MAX_VOL。
-    依據（rank_backtest.py --hold N，題材池 604 檔、2022/12~2026/11、每 5 日換、取 8 檔）：
-      • dd 是唯一穩定的因子，且持有越久越強：IC 20 日 +0.047（t 2.1）→ 60 日 +0.082
-        → 120 日 +0.104（t 4.2、82% 期數為正、前後半段皆正）
-      • 本版對 0050 超額：20 日 +0.15%／60 日 +2.12%／120 日 +3.97%（beta ≈1.1）
-        ⚠ 2026-12-22 多三週資料重跑：120 日只剩 +0.86%、250 日 −14.5%，對起訖日很敏感；最新數字看 rank_report.json
-      • 加入低波動雖能把 beta 壓到 0.5，但長線報酬大幅落後（120 日 −10%、250 日 −29%），故不用
-      • 持有一年（250 日）沒有任何題材池策略贏 0050（池等權 −15.5%）——長線核心仍是 0050
-    |t| 多 <2、期間僅約 4 年單一多頭，不是聖杯。
-    保留的硬篩選（無歷史可回測，照舊）：股價、融資餘額、法人近 5 日買超、有題材。
-    綜合分 / 風口題材只做顯示，不進排序。"""
-    n = n or getattr(cfg, "STOCK_TOP_N", 8)
-    stocks = (shared.get("valuation") or {}).get("stocks", {})
+def list_details(log, shared):
+    """凍結名單（list_live）每檔的報告資料，順序照名單。抓不到的那檔略過。"""
+    if not log:
+        return []
+    cur = log[-1]
     margin = shared.get("margin") or {}
-    industry = shared.get("industry") or {}
-    require_theme = getattr(cfg, "STOCK_TOP_REQUIRE_THEME", True)
-    hot = theme_heat(shared, universe)
-    hot_names = [t["theme"] for t in hot]
-    tmap = _theme_map()
-
-    def pool(theme_filter):
-        out = []
-        for x in (universe or []):
-            code = x["code"]
-            net5 = shared["net5"].get(code, 0)
-            price = (stocks.get(code) or {}).get("close") or 0
-            mt = (margin.get(code) or {}).get("margin_today") or 0
-            if not (price >= cfg.STOCK_TOP_MIN_PRICE and net5 > 0 and mt >= cfg.STOCK_TOP_MIN_MARGIN):
-                continue
-            if theme_filter:
-                _, _, has = _tags(code, industry.get(code, ""))
-                if not has:
-                    continue
-            out.append(code)
-        return out
-
-    codes = pool(require_theme)
-    n_pool = len(codes)
-    if not codes and require_theme:        # 題材篩完沒東西就放寬，避免空清單
-        codes = pool(False)
-
-    ok = []
-    for code in codes:
+    out = []
+    for code, near in cur["picks"]:
         hist, _ = _yahoo_2y(code)
         f = _rank_feats(hist) if hist else None
-        if _rank_ok(f):
-            ok.append((code, f))
-    LAST_FUNNEL.update(universe=len(universe or []), pool=n_pool, ok=len(ok))
-    scores = _rank_scores([f for _, f in ok])
-    cand = sorted(zip(scores, ok), key=lambda x: -x[0])
-
-    picks = []
-    for rk, (code, f) in cand:
-        if len(picks) >= n:
-            break
-        r = compute(code, env=env, shared=shared)
+        r = compute(code, env=None, shared=shared) if f else None
         if not r:
             continue
-        r["hot_theme"] = next((t for t in tmap.get(code, []) if t in hot_names), None)
         r.update({k: f[k] for k in ("mom20", "m6_1", "vol", "dd")})
-        r["_rk"] = rk
+        r["near"] = near                     # 選股當天離一年高點
+        r["ret"], r["ret0050"] = _since(hist, cur["signal"]), _since(_yahoo_2y("0050")[0], cur["signal"])
         r["net5"] = shared["net5"].get(code, 0)
         r["margin_today"] = (margin.get(code) or {}).get("margin_today") or 0
-        picks.append(r)
-    return picks
+        out.append(r)
+    return out
+
+
+def _since(hist, signal):
+    """換股日（訊號日的下一個交易日）收盤到最新收盤的還原報酬；還沒進場回 None。"""
+    if not hist:
+        return None
+    px = [p for t, p in zip(hist["timestamps"], hist["adjclose"], strict=False)
+          if p and dt.datetime.fromtimestamp(t, dt.timezone.utc).date().isoformat() > signal]
+    return px[-1] / px[0] - 1 if px else None
 
 
 HOT_MOM = 0.02       # 題材成員平均近 4 週漲幅超過這個才算熱
@@ -995,7 +956,18 @@ def build_universe(env, shared):
         r = compute_lite(code, env, shared)
         if r:
             out.append(r)
+    for k in ("chips", "val", "tech"):
+        for r, p in zip(out, percentiles([r[k] for r in out]), strict=True):
+            r[k] = p
     return out
+
+
+def percentiles(vals):
+    """每個值贏過全市場幾 %（同分算一半）；None 保持 None。"""
+    xs = sorted(v for v in vals if v is not None)
+    n = len(xs)
+    return [None if v is None else round(100 * (bisect.bisect_left(xs, v) + bisect.bisect_right(xs, v)) / 2 / n)
+            for v in vals]
 
 
 # ------------------------- 輸出 -------------------------
@@ -1215,21 +1187,20 @@ let U=[];
 const DEFAULT_WL=__DEFWL__;
 const box=document.getElementById('q'), res=document.getElementById('res'), wlBox=document.getElementById('wl');
 const byCode={};
-function band(s){return s>=58?'green':s<42?'red':'amber';}
 function cell(v){return v==null?'-':v;}
+function pc(v){return v==null?'（沒有資料）':'（贏過 '+v+'% 的股票）';}
+function m3(l,v){return '<span style="display:inline-block;min-width:92px">'+l+' <b>'+(v==null?'—':v+'%')+'</b></span>';}
 function esc(s){return (s==null?'':String(s)).replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c];});}
 function mkt(x){return x.m==='otc'?'<span class="mk otc">上櫃</span>':'<span class="mk tse">上市</span>';}
 function detail(x){
   var d='<div class="sdet" style="display:none">';
   if(x.a)d+='<div class="ana"><b>分析：</b>'+esc(x.a)+'</div>';
-  d+='<div class="dl">收盤 '+cell(x.p)+'　'+mkt(x)+(x.b?'　<b class="'+band(x.s)+'">'+esc(x.b)+'</b>':'')+(x.d?'　<span style="color:#2478c8">★ '+esc(x.d)+'</span>':'')+'</div>';
+  d+='<div class="dl">收盤 '+cell(x.p)+'　'+mkt(x)+(x.d?'　<span style="color:#2478c8">★ '+esc(x.d)+'</span>':'')+'</div>';
   if(x.t||x.i)d+='<div class="muted">'+(x.t?'題材：'+esc(x.t)+'　':'')+(x.i?'產業：'+esc(x.i):'')+'</div>';
-  d+='<div class="muted">個股籌碼（'+cell(x.ch)+'）：'+esc(x.cd)+'</div>';
-  d+='<div class="muted">個股估值（'+cell(x.v)+'）：'+esc(x.vd)+'</div>';
-  if(x.td)d+='<div class="muted">輕量技術（'+cell(x.tk)+'）：'+esc(x.td)+'</div>';
-  d+='<div class="muted">大盤環境（'+cell(x.e)+'）：同個大背景，人人一樣</div>';
+  d+='<div class="muted">籌碼'+pc(x.ch)+'：'+esc(x.cd)+'</div>';
+  d+='<div class="muted">便宜程度'+pc(x.v)+'：'+esc(x.vd)+'</div>';
+  if(x.td)d+='<div class="muted">趨勢'+pc(x.tk)+'：'+esc(x.td)+'</div>';
   if(x.fg)d+='<div class="muted" style="color:#8a5f14">'+esc(x.fg)+(x.ft?'：'+esc(x.ft):'')+'</div>';
-  d+='<div class="muted" style="margin-top:5px;color:#7c8aa0">輕量分＝環境＋籌碼＋估值＋技術(今日K線/收盤位置/漲跌，均線隨每日累積)；完整趨勢與離場訊號請加進自選股，或本機跑 stock.py '+x.c+(x.m==='otc'?'（上櫃）':'')+'</div>';
   return d+'</div>';
 }
 function tog(el){var d=el.nextElementSibling;if(!d)return;var open=d.style.display!=='none';d.style.display=open?'none':'block';var a=el.querySelector('.ar');if(a)a.textContent=open?'▸':'▾';}
@@ -1238,8 +1209,8 @@ function rowHTML(x,extra){
   var fg=x.fg?' <span style="font-size:11px;color:#8a5f14;border:1px solid rgba(224,152,40,.45);border-radius:5px;padding:0 4px">'+esc(x.fg)+'</span>':'';
   return '<div class="sitem"><div class="srow"><div class="ar">▸</div>'+
     '<div class="nm"><b>'+x.c+'</b> '+mkt(x)+' '+esc(x.n)+tag+fg+
-    '<div class="mini">環境 '+cell(x.e)+'　籌碼 '+cell(x.ch)+'　估值 '+cell(x.v)+(x.tk!=null?'　技術 '+cell(x.tk):'')+'</div></div>'+
-    (extra||'')+'<div class="sc '+band(x.s)+'">'+x.s.toFixed(1)+'</div></div>'+detail(x)+'</div>';
+    '<div class="mini">'+m3('趨勢',x.tk)+m3('籌碼',x.ch)+m3('便宜',x.v)+'</div></div>'+
+    (extra||'')+'</div>'+detail(x)+'</div>';
 }
 /* ===== 自選清單：存在瀏覽器 localStorage，可自行加入/移除/排序 ===== */
 function loadWL(){try{var s=localStorage.getItem('myWL');if(s)return JSON.parse(s);}catch(e){}return DEFAULT_WL.slice();}
@@ -1288,7 +1259,7 @@ box.addEventListener('input',function(){
   const q=box.value.trim();
   if(!q){res.innerHTML='';return;}
   const m=U.filter(function(x){return x.c.indexOf(q)===0 || x.n.indexOf(q)>=0;});
-  m.sort(function(a,b){return b.s-a.s;});
+  m.sort(function(a,b){return a.c<b.c?-1:1;});
   render(m);
 });
 /* ===== 全市場清單外部化：只抓一次 universe.json（SW 快取），個股頁 HTML 大幅瘦身 ===== */
@@ -1303,17 +1274,35 @@ fetch('universe.json').then(function(r){if(!r.ok)throw 0;return r.json();}).then
 </script>"""
 
 
+def list_table(recs, listing, esc):
+    """名單表：選股當天離高點多近、換股後漲跌，附 0050 對照。"""
+    rows = "".join(
+        '<tr style="border-top:1px solid #dbe4ee"><td style="padding:9px 4px"><a href="rec_stocks.html#s%s" '
+        'style="font-weight:700;text-decoration:none">%s</a> <span class="muted">%s<br>%s</span></td>'
+        '<td style="text-align:right;padding:9px 4px">%+.1f%%</td><td style="text-align:right;padding:9px 4px"><b>%s</b></td></tr>'
+        % (esc(r["code"]), esc(r["name"]), esc(r["code"]), esc(r.get("industry") or "—"), r["near"] * 100,
+           "—" if r["ret"] is None else "%+.1f%%" % (r["ret"] * 100)) for r in recs)
+    rets = [r["ret"] for r in recs if r["ret"] is not None]
+    avg = ('<div style="margin:0 0 8px">換股後平均 <b>%+.1f%%</b>，同期 0050 <b>%+.1f%%</b>。</div>'
+           % (sum(rets) / len(rets) * 100, recs[0]["ret0050"] * 100)) if rets and recs[0]["ret0050"] is not None else ""
+    note = ("" if listing.get("counted") else
+            '<div style="margin:0 0 8px"><b>這一季是試排，不算成績。</b>名單是 %s 才用規則回頭排出來的，正式紀錄從 2027 年 1 月第一個交易日開始。</div>'
+            % esc(listing["made"]))
+    return ('<div class="card" style="display:block;font-size:14px;line-height:1.7">%s%s'
+            '<table style="display:table;width:100%%;border-collapse:collapse;font-size:13.5px"><thead><tr class="muted">'
+            '<th style="text-align:left;padding:4px">股票</th><th style="text-align:right;padding:4px">選股時離高點</th>'
+            '<th style="text-align:right;padding:4px">換股後</th></tr></thead><tbody>%s</tbody></table></div>' % (note, avg, rows))
+
+
 def _rec_record_line() -> str:
-    """名單下方一行實績（逐期往回測，不是拿今天的名單回頭看）＋完整報告連結。"""
+    """名單上方一行考試結果＋完整報告連結。"""
+    import claims_page
+    x = claims_page._load(claims_page.LIST_REPORT)
     txt = ""
-    try:
-        with open(cfg.RANK_REPORT, encoding="utf-8") as f:
-            r = {x["hold"]: x for x in json.load(f)["rows"]}[120]
-        txt = "回測：持有約 6 個月平均比 0050 %s %.1f%%，%s %.0f%% 的時候贏。" % (
-            "多" if r["excess"] >= 0 else "少", abs(r["excess"]) * 100,
-            "但只有" if r["excess"] >= 0 and r["win"] < 0.5 else "有", r["win"] * 100)
-    except Exception:                                   # noqa: BLE001 — 沒有回測就只放提醒
-        txt = ""
+    if x:
+        txt = ("用 2010～2022 年考過一次：每年約賺 %.1f%%，0050 是 %.1f%%；但最大跌幅 %.1f%% 比 0050 的 %.1f%% 深，三條標準過了 %d 條，%s。"
+               % (x["cagr"]["list"] * 100, x["cagr"]["b0050"] * 100, -x["mdd"]["list"] * 100, -x["mdd"]["b0050"] * 100,
+                  sum(x["pass"]), "及格" if all(x["pass"]) else "不及格，所以只叫觀察名單"))
     return ('<div class="muted" style="font-size:12.5px;margin:-4px 0 10px;line-height:1.6">%s'
             '<b>大多數人買 0050 就夠了</b>，這份名單給想多做功課的人。</div>'
             '<a class="card" href="rec_backtest.html" style="display:block;padding:12px 18px;margin:0 0 12px;'
@@ -1331,19 +1320,19 @@ def _page_html(title, nav_html, body, scripts):
 def _watch_html(n, gen, default_wl, nav_html):
     """搜尋＋自選頁。進頁不自動聚焦輸入框：手機鍵盤只在使用者自己點搜尋框時才出現。"""
     body = ('<h1>搜尋・自選</h1>'
-            '<div class="muted">分數越高＝數據越偏買方・%s</div>'
+            '<div class="muted">每項是贏過全市場幾 %%，不給總分・%s</div>'
             '<div class="searchwrap"><input id="q" type="search" enterkeyhint="search" '
             'placeholder="🔎 輸入代碼或名稱（共 %d 檔）" aria-label="搜尋個股" autocomplete="off"></div>'
             '<div id="res"></div>'
             '<h2 style="font-size:16px;margin:18px 0 8px">⭐ 我的自選 '
             '<span class="muted" style="font-weight:400">存在這台裝置的瀏覽器裡，換手機不會同步</span></h2>'
             '<div id="wl"></div>'
-            '<div class="muted" style="margin-top:14px">分數＝環境＋籌碼＋估值＋技術，📢標示近期法說會/重訊。'
+            '<div class="muted" style="margin-top:14px">趨勢看短期均線和動能，籌碼看法人買賣和融資，便宜看股價淨值比和殖利率。這三項沒有驗證過能預測漲跌，所以不加成總分。📢 是近期法說會或重大訊息。'
             '<b>非投資建議</b>。</div>' % (gen, n))
     return _page_html("搜尋・自選", nav_html, body, _SEARCH_JS.replace("__DEFWL__", default_wl))
 
 
-def render_stocks_page(recommendations, watchlist, universe, hot=None):
+def render_stocks_page(recommendations, watchlist, universe, hot=None, listing=None):
     """產生 output/stocks.html（長線強勢股名單＋回測）與 output/watch.html（搜尋＋自選）。"""
     from dashboard import _esc, nav, with_pwa
     recommendations = recommendations or []
@@ -1354,16 +1343,12 @@ def render_stocks_page(recommendations, watchlist, universe, hot=None):
         return ('<h2 style="font-size:16px;margin:18px 0 8px">%s '
                 '<span class="muted" style="font-weight:400">%s</span></h2>' % (t, sub))
 
-    def _grid(items):
-        return '<div class="cardgrid">' + "".join(_card_html(r, _esc, report=True) for r in items) + '</div>'
-
-    uni = [{"c": x["code"], "n": x["name"], "s": x["score"],
-            "e": x["env"], "ch": x["chips"], "v": x["val"], "tk": x.get("tech"),
+    uni = [{"c": x["code"], "n": x["name"], "ch": x["chips"], "v": x["val"], "tk": x.get("tech"),
             "td": x.get("tech_disp", ""), "fg": x.get("flag", ""), "ft": x.get("flagtxt", ""),
             "i": x.get("industry", ""), "t": "/".join(x.get("themes", [])),
             "p": x.get("price"), "cd": x.get("chips_disp", ""),
             "vd": x.get("val_disp", ""), "d": x.get("diverg", ""),
-            "m": x.get("market", "tse"), "b": x.get("action", ""), "a": x.get("analysis", "")}
+            "m": x.get("market", "tse"), "a": x.get("analysis", "")}
            for x in (universe or [])]
     ujson = json.dumps(uni, ensure_ascii=False)
     default_wl = json.dumps([str(c) for c in (getattr(cfg, "STOCK_WATCHLIST", []) or [])])
@@ -1382,16 +1367,16 @@ def render_stocks_page(recommendations, watchlist, universe, hot=None):
                      '熱度每天實算：題材成員平均近 4 週漲幅＋法人合計買超，平均漲幅 ≤+2%% 不算熱。'
                      '沒上榜的題材不是沒在追，是今天不夠熱。</div></div>' % _hs)
     if recommendations:
-        sections += _hdr("📈 長線強勢股名單", "離一年高點最近的強勢股・持有 3–6 個月參考・非投資建議")
+        sections += _hdr("📈 強勢股觀察名單", "%s 季・每季換一次・非投資建議" % _esc(listing["quarter"].replace("Q", " 年第 ")))
         sections += _rec_record_line()
-        sections += _grid(recommendations)
+        sections += list_table(recommendations, listing, _esc)
 
-    body = ('<h1>個股進場分數 <span class="muted">長線強勢股名單</span></h1>'
-            '<div class="muted">名單按「離一年高點多近」排，不是按進場分數・%s</div>%s'
-            '<div class="muted" style="margin-top:14px">名單＝每天從全市場挑離一年高點最近的強勢股，<b>非投資建議</b>。</div>'
+    body = ('<h1>個股</h1>'
+            '<div class="muted">更新 %s</div>%s'
+            '<div class="muted" style="margin-top:14px">名單＝成交金額前 100 大、近四季有獲利的上市公司裡，離一年高點最近的 20 檔。<b>非投資建議</b>。</div>'
             % (_esc(gen), sections))
 
-    html = _page_html("個股進場分數", nav("stocks", include_css=True), body, _KLINE_JS)
+    html = _page_html("個股", nav("stocks", include_css=True), body, "")
     os.makedirs(cfg.OUTPUT_DIR, exist_ok=True)
     # 全市場清單外部化成 universe.json（瀏覽器/SW 快取、只抓一次）→ 個股頁 HTML 從 ~600KB 瘦回 ~40KB
     if uni:

@@ -305,7 +305,7 @@ def run(open_browser=False):
     # 今天該怎麼做：預設定額照扣，只有通過回測的規則才偏離（advice.py）
     try:
         import advice
-        result["advice"] = advice.for_today(yh, scoring.raw_by_date(), cfg.ADVICE_BACKTEST)
+        result["advice"] = advice.for_today(yh)
     except Exception as e:
         result["advice"] = {"action": "定額照扣", "why": "", "rule": None, "mult": 1.0}
         log("今日建議計算略過：%s" % str(e)[:120])
@@ -352,7 +352,7 @@ def run(open_browser=False):
 
     # 自選股清單 → 個股分頁（output/stocks.html）
     # recs/sres/universe 先給空值：個股段失敗時，後面的推薦追蹤（update_returns）照常跑
-    shared, sres, universe, recs, hot5 = None, [], [], [], []
+    shared, sres, universe, recs, hot5, list_log = None, [], [], [], [], []
     if getattr(cfg, "STOCK_WATCHLIST", None):
         try:
             import stock
@@ -360,13 +360,17 @@ def run(open_browser=False):
             sres = [stock.compute(c, env=result["composite"], shared=shared) for c in cfg.STOCK_WATCHLIST]
             sres = [r for r in sres if r]
             universe = stock.build_universe(result["composite"], shared)
-            recs = stock.recommend(result["composite"], shared, universe)
+            try:
+                import list_live
+                list_log = list_live.update()
+            except (Exception, SystemExit) as e:             # noqa: BLE001 — 抓不到就沿用上一季
+                log("本季名單沒產生：%s" % str(e)[:120])
+                list_log = list_live.load()
+            recs = stock.list_details(list_log, shared)
             hot5 = stock.theme_heat(shared, universe, top=5)   # 今日風口榜（頁面顯示用，取前5）
             if sres or universe or recs:
-                stock.render_stocks_page(recs, sres, universe, hot=hot5)
-                top = "、".join("%s %.0f" % (r["code"], r["score"]) for r in recs[:5])
-                log("個股分頁：推薦 %d 檔（%s）、自選 %d、可搜尋 %d"
-                    % (len(recs), top, len(sres), len(universe)))
+                stock.render_stocks_page(recs, sres, universe, hot=hot5, listing=list_log[-1] if list_log else None)
+                log("個股分頁：名單 %d 檔、可搜尋 %d" % (len(recs), len(universe)))
         except Exception as e:
             import traceback
             tb = traceback.extract_tb(e.__traceback__)
@@ -428,6 +432,17 @@ def run(open_browser=False):
         "sources_failed": failed,
         "meltup_aware": meltup_aware and bool(regime and regime.get("floor_active")),
     }
+    # 驗證說法頁、你有沒有贏 0050 頁
+    claim_items = []
+    try:
+        import claims_page
+        import mine
+        claim_items = claims_page.render()
+        mine.render()
+    except Exception as e:                         # noqa: BLE001
+        log("說法頁產生略過：%s" % str(e)[:120])
+    result["claim"] = claims_page.featured(claim_items) if claim_items else None
+
     html = dashboard.render(result, indicators, score_history, meta,
                             regime=regime, cycle=cyc, forecast=fc, perspectives=persp)
     with open(cfg.OUTPUT_HTML, "w", encoding="utf-8") as f:
@@ -458,7 +473,7 @@ def run(open_browser=False):
     except Exception:
         pass
 
-    log("完成：綜合進場分數 %.1f（%s）・%d 項指標" %
+    log("完成：市場溫度 %.1f（%s）・%d 項指標" %
         (result["composite"], result["band"], result["n_indicators"]))
     if failed:
         log("（略過的來源：%s）" % "、".join(failed))
@@ -475,10 +490,7 @@ def run(open_browser=False):
     # 個股推薦追蹤＋名單邏輯報告＋每檔報告
     try:
         import rec_tracker
-        if recs:
-            saved = rec_tracker.save_today(recs)
-            if saved:
-                log("推薦紀錄：存入 %d 筆 → data/rec_history.csv" % saved)
+        # 凍結名單的紀錄在 data/list_v1.json；這裡只補完舊規則的報酬
         updated = rec_tracker.update_returns()
         if updated:
             log("推薦追蹤：補填 %d 筆報酬" % updated)

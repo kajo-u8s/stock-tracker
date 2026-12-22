@@ -20,6 +20,7 @@ r"""把 output/dashboard.html 發佈到 GitHub Pages，讓你在外面用手機�
 from __future__ import annotations
 
 import base64
+import hashlib
 import os
 import sys
 
@@ -60,6 +61,9 @@ def _put_file(path_in_repo: str, content_bytes: bytes, message: str) -> bool:
     g = requests.get(url, headers=_headers(), params={"ref": cfg.GITHUB_BRANCH}, timeout=25)
     if g.status_code == 200:
         sha = g.json().get("sha")
+        # 內容一樣就不上傳（prices.json 很大、一週才變一次，也少一筆空提交）
+        if sha == hashlib.sha1(b"blob %d\0" % len(content_bytes) + content_bytes).hexdigest():
+            return True
     body = {"message": message,
             "content": base64.b64encode(content_bytes).decode("ascii"),
             "branch": cfg.GITHUB_BRANCH}
@@ -70,7 +74,7 @@ def _put_file(path_in_repo: str, content_bytes: bytes, message: str) -> bool:
     body["author"] = ident
     if sha:
         body["sha"] = sha
-    r = requests.put(url, headers=_headers(), json=body, timeout=30)
+    r = requests.put(url, headers=_headers(), json=body, timeout=90)
     if r.status_code in (200, 201):
         return True
     if r.status_code == 401:
@@ -113,6 +117,8 @@ def publish_site() -> str:
     for fn, msg in (("backtest.html", "update backtest"), ("details.html", "update details"),
                     ("stocks.html", "update stocks"),
                     ("watch.html", "update watch"),
+                    ("claims.html", "update claims"), ("mine.html", "update mine"),
+                    ("prices.json", "update prices"),
                     ("universe.json", "update universe"),
                     ("news.html", "update news"), ("threads.html", "update threads"),
                     ("perspectives.html", "update perspectives"),

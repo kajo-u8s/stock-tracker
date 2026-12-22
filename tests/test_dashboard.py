@@ -10,8 +10,7 @@ import dashboard  # noqa: E402
 
 
 def _fake():
-    result = {"composite": 40.0, "band": "恐慌觀望區", "action": "市場在怕。", "band_reason": "panic",
-              "band_orig": "偏熱謹慎區", "band_reason_why": "距高點 -23%",
+    result = {"composite": 40.0, "band": "偏冷區", "action": "市場在怕。", "band_reason": "panic",
               "advice": {"action": "定額照扣", "why": "沒有訊號。", "rule": None, "mult": 1.0},
               "pillars": [{"key": "fear", "name": "恐慌與情緒", "score": 58, "weight": 16, "light": "green", "n": 1},
                           {"key": "trend", "name": "趨勢", "score": 55, "weight": 0, "light": "amber", "n": 1}],
@@ -26,7 +25,7 @@ def test_home_leads_with_advice():
     r, i, m = _fake()
     html = dashboard.render(r, i, [], m)
     assert "今天怎麼做" in html and "定額照扣" in html
-    assert html.index("今天怎麼做") < html.index("<h2>進場分數")
+    assert html.index("今天怎麼做") < html.index("<h2>市場溫度")
 
 
 def test_home_has_no_pillar_cards_or_multiplier():
@@ -42,7 +41,7 @@ def test_home_keeps_dash_keys():
     d = json.loads(re.search(r"const DASH=(\{.*?\});</script>", html).group(1))
     for k in ("composite", "band", "band_reason", "advice", "indicators", "score_history"):
         assert k in d
-    assert re.search(r"<h2>進場分數 \d+(\.\d+)?</h2><p>", html)   # 網站 patch_site / 盤前分數依賴
+    assert re.search(r"<h2>市場溫度 \d+(\.\d+)?</h2><p>", html)   # 網站 patch_site / 盤前方向依賴
 
 
 def test_details_has_pillars():
@@ -50,3 +49,11 @@ def test_details_has_pillars():
     html = dashboard.render_details(r, i, m)
     assert 'id="sec-fear"' in html
     assert "回測看不出預測力" in html
+
+
+def test_home_shows_claim_of_the_week_and_mine():
+    r, i, m = _fake()
+    assert 'href="mine.html"' in dashboard.render(r, i, [], m)
+    r["claim"] = {"id": "ma20", "q": "跌破月線就該賣？", "v": "不成立", "a": "照做每年 4.8%。"}
+    h = dashboard.render(r, i, [], m)
+    assert 'href="claims.html#ma20"' in h and h.index("今天怎麼做") < h.index("本週驗證") < h.index("<h2>市場溫度")

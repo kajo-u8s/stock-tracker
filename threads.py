@@ -11,14 +11,28 @@ import config as cfg
 
 URL = cfg.SITE_URL
 
+def _claim_posts():
+    """每個驗證過的說法一則貼文；沒有資料就空的。"""
+    try:
+        import claims_page
+        return ["「%s」\n\n我拿台股過去的資料驗了：%s\n\n%s\n\n怎麼測的都寫在這 👉 %sclaims.html\n非投資建議 #台股"
+                % (x["q"], x["v"], x["a"], URL) for x in claims_page.load()]
+    except Exception:                                   # noqa: BLE001
+        return []
+
+
+CLAIM_POSTS = _claim_posts()
+
 POOL = [
     "散戶最愛在新聞一片看好、綠燈全亮時 all in，\n但那常是法人開始偷偷減碼的時候。\n"
     "我把「法人買超 vs 散戶融資」做成背離訊號，就是要抓這個。\n👉 " + URL + "\n#台股 #籌碼面",
 
-    "只看一個指標會被騙。我同時看三層：\n🎯 進場分數（便不便宜）\n🔥 噴發脆弱度（有沒有過熱）\n"
+    "只看一個指標會被騙。我同時看三層：\n🎯 市場溫度（冷還是熱）\n🔥 噴發脆弱度（有沒有過熱）\n"
     "🧭 景氣位置（循環哪一格）\n三個一起看，才不會在高點還傻傻加碼。\n👉 " + URL,
 
     "你進場前最常看哪個？\nA 技術線型　B 法人籌碼　C 估值本益比　D 純無腦定期定額\n留言告訴我 👇",
+
+    *CLAIM_POSTS,
 
     "「主動定額」真的贏「無腦定期定額」嗎？\n我拿 0050、SPY 跑了回測，不喊單、只看數據。\n👉 "
     + URL + "backtest.html\n#定期定額 #回測",
@@ -45,7 +59,7 @@ def build_daily_post():
         return None
     s = round(score)
     adv = d.get("advice") or {"action": "定額照扣", "why": ""}
-    return ("📊 今天怎麼做：%s\n\n%s\n\n市場溫度計 %d（%s）——描述市場狀態，不是買賣訊號。\n"
+    return ("📊 今天怎麼做：%s\n\n%s\n\n市場溫度 %d（%s）——描述市場狀態，不是買賣訊號。\n"
             "完整數據 👉 %s\n⚠️ 非投資建議\n#台股 #定期定額" % (adv.get("action", "定額照扣"), adv.get("why", ""), s, band, URL))
 
 
@@ -85,7 +99,7 @@ def render_threads_page():
              '<h1>📱 今日 Threads 貼文</h1>',
              '<div class="muted">每天資料更新後自動產生・%s ・複製貼上即可</div>' % esc(gen)]
     if daily:
-        parts.append(block("① 今日進場分數（建議每天發）", "p1", daily))
+        parts.append(block("① 今天怎麼做（建議每天發）", "p1", daily))
     parts.append(block("② 今日輪播貼文（常青內容）", "p2", extra))
     parts.append('<div class="muted" style="margin-top:18px">小技巧：晚上 8–10 點發觸及最好；'
                  '把這頁加到主畫面，每天點一下複製就好。非投資建議。</div>')

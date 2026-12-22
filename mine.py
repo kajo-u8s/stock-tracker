@@ -50,7 +50,7 @@ fetch('prices.json').then(function(r){if(!r.ok)throw 0;return r.json()}).then(fu
 draw();})();</script>"""
 
 _CSS = """<style>.mrow{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:8px 10px;padding:12px 0;border-bottom:1px solid rgba(120,140,170,.22)}
-.mrow label{font-size:12.5px;color:var(--muted,#5b6d80);min-width:0}.mrow label:first-child{grid-column:1/-1;padding-right:44px}
+.mrow label{font-size:12.5px;color:var(--muted,#5b6d80);min-width:0}.mrow label:first-child{grid-column:1/-1}.mrow:has(.mdel) label:first-child{padding-right:44px}
 .mrow input{display:block;width:100%;box-sizing:border-box;min-height:44px;margin-top:3px;padding:8px 10px;font-size:16px;border:1px solid #cfdbe7;border-radius:10px;background:#fff;color:inherit}
 .mdel{position:absolute;right:0;top:12px;width:40px;height:40px;border:0;background:none;font-size:16px;color:#5b6d80}
 #madd,#mgo,#mcopy{min-height:46px;border-radius:12px;font-size:15px;font-weight:700;border:1px solid #2f7cc4;background:none;color:#1f6bb0;padding:0 16px;margin-top:12px}

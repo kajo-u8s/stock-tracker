@@ -91,6 +91,8 @@ def main(folder, out):
            "turnover": mean(turn[1:]), "coverage": {"mean": mean(cover), "min": min(cover)},
            "halves": [mean([a - b for a, b in zip(hp[s], hb[s], strict=True)])
                       for s in (slice(0, len(hp) // 2), slice(len(hp) // 2, None))]}
+    yy = starts[::4]
+    res["years"] = {days[a][:4]: [round(100 * (c[b] / c[a] - 1)) for c in (P, B)] for a, b in zip(yy, yy[1:], strict=False)}
     res["pass"] = [res["avg6m"]["list"] > res["avg6m"]["b0050"], res["avg6m"]["list"] > res["avg6m"]["pool"],
                    res["mdd"]["list"] > res["mdd"]["b0050"]]
     with open(out, "w", encoding="utf-8") as f:
