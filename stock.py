@@ -740,8 +740,8 @@ def _rank_scores(feats):
     return [t / den for t in tot]
 
 
-def recommend(shared):
-    """推薦個股：rec_score 的規則套到今天的資料。回傳前 10 檔（含推薦度和三個分項）。"""
+def grades(shared):
+    """全市場的推薦分數：rec_score 的規則套到今天的資料。"""
     import rec_score
     st, day, net = (shared.get("valuation") or {}).get("stocks", {}), shared.get("dayohlc") or {}, shared.get("net5") or {}
     mom, ind = month_moves(shared)["mom"], shared.get("industry") or {}
@@ -749,7 +749,22 @@ def recommend(shared):
              "vol": (day.get(c) or {}).get("vol"), "mom": mom.get(c), "net5": net.get(c, 0),
              "pb": v.get("pb"), "pe": v.get("pe")}
             for c, v in st.items() if len(c) == 4 and c.isdigit() and c[0] != "0"]
-    return rec_score.top(rec_score.score(rows))
+    return rec_score.grade(rows)
+
+
+def apply_grades(universe, graded):
+    """自選、搜尋、個股頁的分項都改用同一套分數，說明文字也一起換。"""
+    by = {g["code"]: g for g in graded}
+    word = lambda n, v: n + ("強" if v >= 67 else "弱" if v <= 33 else "普通")      # noqa: E731
+    for x in universe:
+        g = by.get(x["code"])
+        x["rec"] = round(g["rec"]) if g else None
+        x["tech"], x["chips"], x["val"] = (round(g["t"]), round(g["c"]), round(g["v"])) if g else (None, None, None)
+        x["tech_disp"] = "近 4 週 %+.0f%%" % (g["mom"] * 100) if g else ""
+        x["val_disp"] = ("股價淨值比 %.2f、本益比 %s" % (g["pb"], "%.1f" % g["pe"] if (g["pe"] or 0) > 0 else "虧損")) if g else ""
+        bits = [word("趨勢", g["t"]), word("籌碼", g["c"]), "偏便宜" if g["v"] >= 67 else "偏貴" if g["v"] <= 33 else "價格普通"] if g else []
+        x["analysis"] = "、".join(bits + [b for b in (x.get("diverg"), "題材：" + "/".join(x["themes"]) if x.get("themes") else "", x.get("flag")) if b])
+    return universe
 
 
 REC_LOG = os.path.join(cfg.DATA_DIR, "rec_log.json")
@@ -772,29 +787,38 @@ def log_picks(picks, day):
 def _rec_note() -> str:
     import claims_page
     x = claims_page._load(os.path.join(cfg.BASE_DIR, "docs", "rec_exam.json"))
-    base = "推薦度＝趨勢、籌碼、便宜三項的平均，各看贏過成交金額前 200 大的幾 %。便宜看淨值比和本益比，不看殖利率。每天更新，<b>不是叫你買</b>。"
-    if not x:
-        return '<div class="muted" style="line-height:1.7">%s</div>' % base
-    o = x["20"]
-    head = "過去的考試及格。" if o["pass"] else "<b>過去的考試沒有及格</b>，分數高不代表會漲。"
-    return ('<div class="muted" style="line-height:1.7">%s%s</div><details class="how"><summary>推薦度過去準不準</summary><p>'
-            '用 %s 到 %s 考過一次，每月選一次、抱 20 個交易日。前 10 檔扣成本後平均 %+.1f%%，同期 0050 %+.1f%%，200 檔全買 %+.1f%%。'
-            '%d 次裡有 %.0f%% 的次數贏過 0050。</p><p>照推薦度分五組，最高那組平均 %+.1f%%，最低那組 %+.1f%%。</p>'
-            '<p>只考上市股票；已經下市的公司不在資料裡，所以數字會偏好。</p></details>'
-            % (base, head, o["start"], o["end"], o["pick"] * 100, o["b0050"] * 100, o["pool"] * 100, o["months"], o["win0050"] * 100,
-               o["quintile"][0] * 100, o["quintile"][4] * 100))
+    base = ("<b>推薦分數</b>越高，越符合條件。<b>退場分數</b>越高，走勢越弱。都是 0 到 100 分，每天更新，不是叫你買賣。")
+    how = ("<p>推薦分數是趨勢、籌碼、便宜三項的平均，每項都是和成交金額前 200 大的公司比。趨勢看近 4 週漲跌，籌碼看外資和投信近 5 日買賣超，"
+           "便宜看股價淨值比和本益比。只從這 200 檔裡挑，同產業最多 3 檔。</p>")
+    head = ""
+    if x:
+        o = x["20"]
+        head = "過去的考試及格。" if o["pass"] else "<b>過去的考試沒有及格</b>，分數高不代表會漲。"
+        how += ("<p>用 %s 到 %s 考過一次，每月選一次、抱 20 個交易日。前 10 檔扣成本後平均 %+.1f%%，同期 0050 %+.1f%%，200 檔全買 %+.1f%%。"
+                "%d 次裡有 %.0f%% 的次數贏過 0050。</p><p>照推薦分數分五組，最高那組平均 %+.1f%%，最低那組 %+.1f%%。</p>"
+                "<p>只考上市股票；已經下市的公司不在資料裡，所以數字會偏好。</p>"
+                % (o["start"], o["end"], o["pick"] * 100, o["b0050"] * 100, o["pool"] * 100, o["months"], o["win0050"] * 100,
+                   o["quintile"][0] * 100, o["quintile"][4] * 100))
+    return ('<div class="muted" style="line-height:1.7">%s%s</div><details class="how"><summary>分數怎麼算、過去準不準</summary>%s</details>' % (base, head, how))
+
+
+_EXIT_JS = """<script>(function(){var q=document.querySelectorAll('[data-ex]');if(!q.length)return;
+fetch('exit.json').then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(d){for(var i=0;i<q.length;i++){var r=d.rows[q[i].getAttribute('data-ex')];
+if(!r){q[i].textContent='退場 沒有資料';continue}var s=r[0],l=s>=55?['x3','轉弱明顯']:s>=30?['x2','開始轉弱']:['x1','走勢完好'];
+q[i].className='pill '+l[0];q[i].innerHTML='退場 <b>'+s+'</b> '+l[1]}}).catch(function(){for(var i=0;i<q.length;i++)q[i].textContent='退場 讀不到'})})();</script>"""
 
 
 def rec_card(picks, esc):
-    """推薦個股卡：推薦度＋三個分項，檢查在原地展開。"""
+    """推薦卡：推薦分數、退場分數（網站的 exit.json）和三個分項，檢查在原地展開。"""
     bar = lambda n, v: ('<div><div class="tn">%s <b>%.0f</b></div><div class="tb"><i style="width:%.0f%%"></i></div></div>' % (n, v, v))   # noqa: E731
     rows = "".join(
-        '<tr><td><div class="rn"><b>%s</b> <span class="muted">%s・%s</span></div><div class="tm3">%s</div></td><td><span class="rs">%.0f</span></td>'
+        '<tr><td><div class="rn"><b>%s</b> <span class="muted">%s・%s</span></div>'
+        '<div class="sc2"><span class="pill x0">推薦 <b>%.0f</b></span><span class="pill" data-ex="%s">退場 …</span></div><div class="tm3">%s</div></td>'
         '<td><button type="button" class="mb sm" data-chk="%s" aria-expanded="false" aria-label="檢查%s">檢查</button></td></tr>'
-        % (esc(r["name"]), esc(r["code"]), esc(r["ind"] or "—"), bar("趨勢", r["t"]) + bar("籌碼", r["c"]) + bar("便宜", r["v"]),
-           r["rec"], esc(r["code"]), esc(r["name"])) for r in picks)
-    return ('<div class="section-title">推薦個股</div><div class="card rl">%s'
-            '<table><thead><tr><th>股票</th><th>推薦度</th><th></th></tr></thead><tbody>%s</tbody></table></div>' % (_rec_note(), rows))
+        % (esc(r["name"]), esc(r["code"]), esc(r["ind"] or "—"), r["rec"], esc(r["code"]),
+           bar("趨勢", r["t"]) + bar("籌碼", r["c"]) + bar("便宜", r["v"]), esc(r["code"]), esc(r["name"])) for r in picks)
+    return ('<div class="section-title">今天分數最高的 10 檔</div><div class="card rl r2">%s<table><tbody>%s</tbody></table></div>%s'
+            % (_rec_note(), rows, _EXIT_JS))
 
 
 def list_details(log, shared):
@@ -849,6 +873,9 @@ def month_moves(shared):
                         pass
     out = {"start": None, "end": None, "mom": {}}
     if px:
+        # 傍晚上櫃的收盤先公布，最新一天可能只有上櫃：檔數不到平常九成的日子不能當終點（也不能當起點）
+        full = 0.9 * max(len(v) for v in px.values())
+        px = {d: v for d, v in px.items() if len(v) >= full}
         end = max(px)
         cut = (dt.datetime.strptime(end, "%Y%m%d") - dt.timedelta(days=28)).strftime("%Y%m%d")
         past = [d for d in px if d <= cut]
@@ -1108,7 +1135,9 @@ h1{font-size:24px;margin:0 0 2px}.section-title{font-size:15px;font-weight:700;m
 .rl tr:not(.mchk){border-top:1px solid #e8eef4}.rl tr:not(.mchk) td{padding:5px 0}.rl td:nth-child(2){text-align:right;white-space:nowrap}.rl td:nth-child(3){width:68px;text-align:right}
 .up{color:#c23030}.dn{color:#1a7f4b}.two{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:8px}.two span{display:block;font-size:12.5px;color:#5f7183}.two b{font-size:23px;line-height:1.35}
 .rl th{font-size:12px;font-weight:400;color:#5f7183;text-align:left;padding:0 0 4px}.rl th:nth-child(2){text-align:right;white-space:nowrap}.rn{font-size:15px;padding-top:4px}
-.rs{font-size:24px;font-weight:800;color:#1f6bb0}.tm3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:2px 10px 8px 0}.tm3 .tn{font-size:12px;color:#5f7183}.tm3 .tb{height:4px;border-radius:2px;background:#e4ebf2}.tm3 i{display:block;height:4px;border-radius:2px;background:#7fa9d0}
+.sc2{display:flex;flex-wrap:wrap;gap:6px;margin:5px 0 7px}.pill{display:inline-block;font-size:13px;line-height:28px;padding:0 10px;border-radius:9px;background:#eef3f8;color:#5f7183;white-space:nowrap}.pill b{font-size:18px;vertical-align:-1px}
+.x0{background:#1f6bb0;color:#fff}.x1{background:#e3eef8;color:#1d5c9e}.x2{background:#fbeccd;color:#7a5210}.x3{background:#b3382c;color:#fff}.r2 td:nth-child(2){width:60px;padding-left:8px!important}
+.tm3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:2px 10px 8px 0}.tm3 .tn{font-size:12px;color:#5f7183}.tm3 .tb{height:4px;border-radius:2px;background:#e4ebf2}.tm3 i{display:block;height:4px;border-radius:2px;background:#7fa9d0}
 .old{margin-top:18px}.old>summary{min-height:48px;line-height:48px;color:#1f6bb0;font-weight:700;font-size:14px;padding:0 4px}.how summary{min-height:44px;line-height:44px;color:#1f6bb0;font-weight:700;font-size:13.5px}.how p{margin:0 0 10px;font-size:13.5px;line-height:1.7}
 .cardgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:16px;margin-bottom:8px}
 @media(max-width:560px){.cardgrid{grid-template-columns:1fr}.wrap{padding:20px 14px 60px}}
@@ -1139,6 +1168,7 @@ input:focus{border-color:#2478c8}
 .green{color:#28c76f}.amber{color:#f6a821}.red{color:#ea5455}
 #wl,#res{background:#fff;border:1px solid #dde6ef;border-radius:16px;box-shadow:0 10px 26px rgba(30,60,100,.08);padding:4px 16px}
 #wl .sitem:last-child,#res .sitem:last-child{border-bottom:0}#wl .srow .mk{display:none}
+#wl .pill,#res .pill{font-size:12px;padding:0 7px}#wl .pill b,#res .pill b{font-size:17px}#wl .wlbtns{gap:9px;margin-left:4px}
 #wl .mini,#res .mini{display:flex;gap:14px}#wl .mini span,#res .mini span{min-width:0!important}
 .wladd{display:flex;gap:8px;margin:6px 0 10px}
 .wladd input{flex:1;min-width:0;padding:10px 14px;border-radius:12px}
@@ -1256,8 +1286,8 @@ const DEFAULT_WL=__DEFWL__;
 const box=document.getElementById('q'), res=document.getElementById('res'), wlBox=document.getElementById('wl');
 const byCode={};
 function cell(v){return v==null?'-':v;}
-function pc(v){return v==null?'（沒有資料）':'（贏過 '+v+'% 的股票）';}
-function m3(l,v){return '<span style="display:inline-block;min-width:92px">'+l+' <b>'+(v==null?'—':v+'%')+'</b></span>';}
+function pc(v){return v==null?'（沒有資料）':' '+v+' 分';}
+function m3(l,v){return '<span style="display:inline-block;min-width:92px">'+l+' <b>'+(v==null?'—':v)+'</b></span>';}
 function esc(s){return (s==null?'':String(s)).replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c];});}
 function mkt(x){return x.m==='otc'?'<span class="mk otc">上櫃</span>':'<span class="mk tse">上市</span>';}
 function detail(x){
@@ -1266,7 +1296,7 @@ function detail(x){
   d+='<div class="dl">收盤 '+cell(x.p)+'　'+mkt(x)+(x.d?'　<span style="color:#2478c8">★ '+esc(x.d)+'</span>':'')+'</div>';
   if(x.t||x.i)d+='<div class="muted">'+(x.t?'題材：'+esc(x.t)+'　':'')+(x.i?'產業：'+esc(x.i):'')+'</div>';
   d+='<div class="muted">籌碼'+pc(x.ch)+'：'+esc(x.cd)+'</div>';
-  d+='<div class="muted">便宜程度'+pc(x.v)+'：'+esc(x.vd)+'</div>';
+  d+='<div class="muted">便宜'+pc(x.v)+'：'+esc(x.vd)+'</div>';
   if(x.td)d+='<div class="muted">趨勢'+pc(x.tk)+'：'+esc(x.td)+'</div>';
   if(x.fg)d+='<div class="muted" style="color:#8a5f14">'+esc(x.fg)+(x.ft?'：'+esc(x.ft):'')+'</div>';
   return d+'</div>';
@@ -1277,7 +1307,7 @@ function rowHTML(x,extra){
   var fg=x.fg?' <span style="font-size:11px;color:#8a5f14;border:1px solid rgba(224,152,40,.45);border-radius:5px;padding:0 4px">'+esc(x.fg)+'</span>':'';
   return '<div class="sitem"><div class="srow"><div class="ar">▸</div>'+
     '<div class="nm"><b>'+x.c+'</b> '+mkt(x)+' '+esc(x.n)+tag+fg+
-    '<div class="mini">'+m3('趨勢',x.tk)+m3('籌碼',x.ch)+m3('便宜',x.v)+'</div></div>'+
+    '<div class="sc2">'+(x.r==null?'<span class="pill">推薦 沒有資料</span>':'<span class="pill x0">推薦 <b>'+x.r+'</b></span>')+'<i data-ex></i></div><div class="mini">'+m3('趨勢',x.tk)+m3('籌碼',x.ch)+m3('便宜',x.v)+'</div></div>'+
     (extra||'')+'</div>'+detail(x)+'</div>';
 }
 /* ===== 自選清單：存在瀏覽器 localStorage，可自行加入/移除/排序 ===== */
@@ -1387,14 +1417,14 @@ def _page_html(title, nav_html, body, scripts):
 def _watch_html(n, gen, default_wl, nav_html):
     """搜尋＋自選頁。進頁不自動聚焦輸入框：手機鍵盤只在使用者自己點搜尋框時才出現。"""
     body = ('<h1>自選</h1>'
-            '<div class="muted">%s 更新・數字是贏過全市場幾 %%</div>'
+            '<div class="muted">%s 更新・分數都是 0 到 100 分</div>'
             '<div class="searchwrap"><input id="q" type="search" enterkeyhint="search" '
             'placeholder="輸入代碼或名稱（共 %d 檔）" aria-label="搜尋個股" autocomplete="off"></div>'
             '<div id="res"></div>'
             '<div class="section-title">我的自選</div>'
-            '<div class="muted" style="margin:-6px 0 8px">只存在這台裝置，換手機不會同步。</div>'
+            '<div class="muted" style="margin:-6px 0 8px"><b>推薦分數</b>越高越符合條件，<b>退場分數</b>越高走勢越弱。點一檔看原因。</div>'
             '<div id="wl"></div>'
-            '<div class="muted" style="margin-top:14px">趨勢看短期均線和動能，籌碼看法人買賣和融資，便宜看股價淨值比和殖利率。這三項沒有驗證過能預測漲跌，所以不加成總分。📢 是近期法說會或重大訊息。'
+            '<div class="muted" style="margin-top:14px">自選只存在這台裝置，換手機不會同步。分數算法和「推薦」頁一樣，和成交金額前 200 大的公司比，不代表會漲跌。📢 是近期法說會或重大訊息。'
             '<b>非投資建議</b>。</div>' % (gen, n))
     return _page_html("自選", nav_html, body, _SEARCH_JS.replace("__DEFWL__", default_wl))
 
@@ -1406,7 +1436,7 @@ def render_stocks_page(recommendations, watchlist, universe, hot=None, listing=N
     watchlist = sorted(watchlist or [], key=lambda r: r["score"], reverse=True)
     gen = (recommendations or watchlist or [{"generated_at": ""}])[0].get("generated_at", "")
 
-    uni = [{"c": x["code"], "n": x["name"], "ch": x["chips"], "v": x["val"], "tk": x.get("tech"),
+    uni = [{"c": x["code"], "n": x["name"], "r": x.get("rec"), "ch": x["chips"], "v": x["val"], "tk": x.get("tech"),
             "td": x.get("tech_disp", ""), "fg": x.get("flag", ""), "ft": x.get("flagtxt", ""),
             "i": x.get("industry", ""), "t": "/".join(x.get("themes", [])),
             "p": x.get("price"), "cd": x.get("chips_disp", ""),
@@ -1428,12 +1458,12 @@ def render_stocks_page(recommendations, watchlist, universe, hot=None, listing=N
 
     import me
     sections_top = me.block("stk", {"dd": 0, "peak": ""})     # 個股頁不看大盤的線
-    body = ('<h1>個股</h1>'
+    body = ('<h1>推薦</h1>'
             '<div class="muted">%s 更新・非投資建議</div>%s%s'
             '%s<div class="muted" style="margin:18px 4px 0"><a href="stock/">熱門台股數據</a></div>'
             % (_esc(gen), '<div id="reclist">' + (rec_card(picks, _esc) if picks else ""), sections_top + heat, sections + "</div>"))
 
-    html = _page_html("個股", nav("stocks", include_css=True), body, "").replace(
+    html = _page_html("推薦", nav("stocks", include_css=True), body, "").replace(
         '<meta http-equiv="refresh" content="%d">' % getattr(cfg, "STOCKS_REFRESH_SECONDS", 3600), "")   # 填到一半不能被重新整理
     os.makedirs(cfg.OUTPUT_DIR, exist_ok=True)
     # 全市場清單外部化成 universe.json（瀏覽器/SW 快取、只抓一次）→ 個股頁 HTML 從 ~600KB 瘦回 ~40KB

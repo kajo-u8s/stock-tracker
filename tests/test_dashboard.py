@@ -75,7 +75,7 @@ def test_home_is_short_and_thermometer_moved_to_details():
 
 
 def test_talk_has_no_stock_picks():
-    h = dashboard.talk_html(["今天大盤 50 分。看看就好。", "風口：現在錢在追AI。盯的名單：廣積 8050（20日+47%）。漲多的題材，追之前先想想自己是第幾棒。",
+    h = dashboard.talk_html(["今天市場溫度 50 分。看看就好。", "風口：現在錢在追AI。盯的名單：廣積 8050（20日+47%）。漲多的題材，追之前先想想自己是第幾棒。",
                              "翻便宜貨的：百和 9938（PB 0.70）。便宜是安全邊際不是保證上漲，抱得住再買。", "以上是碎念不是明牌。"])
     assert h.count("<h3>") == 2 and "現在錢在追AI" in h
     assert "廣積" not in h and "百和" not in h and "明牌" not in h

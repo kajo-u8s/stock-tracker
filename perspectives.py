@@ -198,11 +198,11 @@ def assess(result: Dict, indicators: List[Dict], regime: Optional[Dict],
         "偏冷區": "數據偏負面，定額照扣，不用急著逃。",
         "很冷區": "數據大多負面，這種時候最多人停扣，別停。",
     }.get(result.get("band", ""), "看看就好。")
-    mono.append("今天大盤 %s 分%s。%s"
+    mono.append("今天市場溫度 %s 分%s。%s"
                 % (("%.0f" % comp) if comp is not None else "—", pct_txt, band_quip))
     attr = result.get("attribution")
     if attr and attr.get("parts"):
-        mono.append("分數會動主要是%s在拉（%+.1f），不用自己腦補劇情，數字都寫在首頁。"
+        mono.append("溫度會動主要是%s在拉（%+.1f），不用自己腦補劇情，數字都寫在首頁。"
                     % (attr["parts"][0][0], attr["parts"][0][1]))
     if phase:
         cyc_quip = {"過熱": "景氣燈號在高檔發燙，這種時候大家最敢作夢，也最容易畢業。",
@@ -276,7 +276,7 @@ def assess(result: Dict, indicators: List[Dict], regime: Optional[Dict],
     cscore = ("%.0f" % comp) if comp is not None else "—"
     synthesis = ("【三派速覽】順勢派%s；價值派%s；籌碼派%s（大環境：%s）。\n"
                  "三套邏輯彼此矛盾，正解取決於你信哪一套；而被動派會說這些全是雜訊。\n"
-                 "目前工具分數 %s（%s）。以上皆為策略流派框架推演、非投資建議。"
+                 "目前市場溫度 %s（%s）。以上皆為策略流派框架推演、非投資建議。"
                  % (out[0]["lean"], out[1]["lean"], out[2]["lean"], env_line["lean"],
                     cscore, band))
     return [{"synthesis": synthesis, "env_line": env_line,

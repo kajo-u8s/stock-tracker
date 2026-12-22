@@ -1,4 +1,4 @@
-"""推薦度考試的歷史資料：每月最後一個完整交易週的外資＋投信 5 日買賣超＋當天本益比／淨值比。用法：py rec_exam_fetch.py <資料夾>"""
+"""推薦分數考試的歷史資料：每月最後一個完整交易週的外資＋投信 5 日買賣超＋當天本益比／淨值比。用法：py rec_exam_fetch.py <資料夾>"""
 import datetime as dt
 import json
 import os

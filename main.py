@@ -355,6 +355,7 @@ def run(open_browser=False):
     shared, sres, universe, recs, hot5, list_log = None, [], [], [], [], []
     if getattr(cfg, "STOCK_WATCHLIST", None):
         try:
+            import rec_score
             import stock
             shared = stock.fetch_shared()
             sres = [stock.compute(c, env=result["composite"], shared=shared) for c in cfg.STOCK_WATCHLIST]
@@ -367,7 +368,9 @@ def run(open_browser=False):
                 log("本季名單沒產生：%s" % str(e)[:120])
                 list_log = list_live.load()
             recs = stock.list_details(list_log, shared)
-            picks = stock.recommend(shared)
+            graded = stock.grades(shared)
+            stock.apply_grades(universe, graded)
+            picks = rec_score.top([g for g in graded if g["pool"]])
             stock.log_picks(picks, shared.get("latest"))
             hot5 = stock.theme_heat(shared, universe, top=5)   # 今日風口榜（頁面顯示用，取前5）
             if sres or universe or recs:

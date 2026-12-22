@@ -34,3 +34,11 @@ def test_log_never_rewrites_a_day(tmp_path, monkeypatch):
 def test_card_escapes_and_has_check_button():
     h = stock.rec_card(R.top(R.score([_r("1101", name="<b>x")])), lambda s: s.replace("<", "&lt;"))
     assert "&lt;b>x" in h and 'data-chk="1101"' in h
+
+
+def test_outsiders_use_same_ruler_and_do_not_change_the_pool():
+    base = [_r("%04d" % i, mom=i / 100, net5=i, pb=i, pe=float(i)) for i in range(1, 21)]
+    alone = {r["code"]: r["rec"] for r in R.score(base)}
+    out = {r["code"]: r for r in R.grade(base + [_r("9001", px=5.0, mom=9.0, net5=999, pb=.1, pe=-3.0), _r("9002", pb=None)])}
+    assert {c: out[c]["rec"] for c in alone} == alone
+    assert not out["9001"]["pool"] and out["9001"]["t"] == 100 and out["9001"]["v"] < 100 and "9002" not in out

@@ -156,8 +156,8 @@ def _esc(s: str) -> str:
 
 
 # PWA：加入主畫面變成 App（圖示、全螢幕、離線）。放進每頁 <head>。
-_OG_DESC = ("把股市常聽到的說法拿台股資料驗一遍，算你有沒有贏 0050。"
-            "另附每日市場溫度與個股數據。非投資建議。")
+_OG_DESC = ("每天更新市場溫度、個股推薦分數和退場分數，"
+            "也把股市常聽到的說法拿資料驗一遍。非投資建議。")
 _OG_BASE = cfg.SITE_URL.rstrip("/")
 PWA_HEAD = ('<link rel="manifest" href="manifest.webmanifest">'
             '<meta name="theme-color" content="#f5f8fb">'
@@ -169,12 +169,12 @@ PWA_HEAD = ('<link rel="manifest" href="manifest.webmanifest">'
             # SEO + 社群分享預覽（Threads/LINE/FB 連結會帶大圖）
             '<meta name="description" content="' + _OG_DESC + '">'
             '<meta property="og:site_name" content="Stock Tracker">'
-            '<meta property="og:title" content="Stock Tracker — 股市說法驗證">'
+            '<meta property="og:title" content="Stock Tracker — 台股每日觀察">'
             '<meta property="og:description" content="' + _OG_DESC + '">'
             '<meta property="og:image" content="' + _OG_BASE + '/cover.png">'
             '<meta property="og:type" content="website">'
             '<meta name="twitter:card" content="summary_large_image">'
-            '<meta name="twitter:title" content="Stock Tracker — 股市說法驗證">'
+            '<meta name="twitter:title" content="Stock Tracker — 台股每日觀察">'
             '<meta name="twitter:description" content="' + _OG_DESC + '">'
             '<meta name="twitter:image" content="' + _OG_BASE + '/cover.png">'
             '<script>if("serviceWorker" in navigator){addEventListener("load",function(){'
@@ -307,7 +307,7 @@ GLASS_SVG = ('<svg width="0" height="0" style="position:absolute;pointer-events:
 def nav(active="", include_css=False):
     """底部分頁列（iOS 風格）。消息＝首頁。回測收進大盤子頁，不在主分頁。
     active ∈ news/index/stocks（在回測頁傳 index，視為大盤子頁）。"""
-    tabs = [("index.html", "index", "📊", "今天"), ("stocks.html", "stocks", "📈", "個股"),
+    tabs = [("index.html", "index", "📊", "今天"), ("stocks.html", "stocks", "📈", "推薦"),
             ("perspectives.html", "debate", "🗣️", "觀點"), ("news.html", "news", "📰", "消息")]
     items = "".join('<a class="tab%s" href="%s"><span class="ic">%s</span><span>%s</span></a>'
                     % (" on" if k == active else "", href, ic, lb) for href, k, ic, lb in tabs)
@@ -400,10 +400,10 @@ def _thermometer(result: Dict, score_history: List) -> List[str]:
     n_hist = len(score_history) if score_history else 0
     if n_hist >= 2:
         parts.append('<div style="font-size:11px;color:var(--muted);margin-top:2px">'
-                     '綜合分數走勢（近 %d 日，含回測；滑過看數值）</div>' % n_hist)
+                     '市場溫度走勢（近 %d 日，含回測；滑過看數值）</div>' % n_hist)
     else:
         parts.append('<div style="font-size:11px;color:var(--muted);margin-top:2px">'
-                     '綜合分數走勢將於累積數日後顯示</div>')
+                     '市場溫度走勢將於累積數日後顯示</div>')
     parts.append('</div></div>')
     return parts
 
@@ -529,7 +529,7 @@ def render_details(result: Dict, indicators: List[Dict], meta: Dict,
                          '<div><div class="name">%s</div><div class="val">%s</div></div></div>'
                          % (ind["light"], _esc(ind["name"]), _esc(ind["value_display"])))
             parts.append('<div class="barwrap"><div class="bar"><i style="width:%.0f%%;background:var(--%s)"></i></div>'
-                         '<div class="scoretxt">分數 %.0f / 100</div></div>'
+                         '<div class="scoretxt">%.0f 分</div></div>'
                          % (ind["score"], ind["light"], ind["score"]))
             parts.append('<div class="spark" id="spark-%s"></div>' % _esc(ind["key"]))
             parts.append('<div class="note">%s</div>' % _esc(ind["note"]))
@@ -615,7 +615,7 @@ def render(result: Dict, indicators: List[Dict], score_history: List, meta: Dict
     return with_pwa("".join(parts))
 
 
-_TALK = [("今天大盤", "今天"), ("分數會動", "分數為什麼動"), ("總經那邊：", "總經"), ("籌碼實況：", "籌碼"),
+_TALK = [("今天市場溫度", "今天"), ("溫度會動", "溫度為什麼變"), ("總經那邊：", "總經"), ("籌碼實況：", "籌碼"),
          ("方向怎麼押：", "歷史上同樣的位置"), ("風口：", "熱門題材"), ("老規矩：", "提醒")]
 
 
@@ -629,7 +629,7 @@ def talk_html(mono: List[str]) -> str:
         key, title = hit
         if key.endswith("："):
             text = text[len(key):]
-        text = re.sub(r"盯的名單：.*?。(?=Threads|漲多)", "", text)      # 選股都在「個股」頁，這裡不重複
+        text = re.sub(r"盯的名單：.*?。(?=Threads|漲多)", "", text)      # 選股都在「推薦」頁，這裡不重複
         out.append('<div class="tk"><h3>%s</h3><p>%s</p></div>' % (title, _esc(text)))
     return "".join(out)
 
