@@ -6,7 +6,7 @@ AMT_DAYS = 20
 MAX_MOVE = 0.12          # 台股漲跌幅限制內不可能出現；視為減資或資料錯誤
 
 
-def clean(adj: Sequence[Optional[float]]) -> List[Optional[float]]:
+def clean(adj: Sequence[Optional[float]], limit: float = MAX_MOVE) -> List[Optional[float]]:
     """用還原報酬重組價格：缺值沿用前值，單日超過 ±12% 當 0。開始有價之前是 None。"""
     out: List[Optional[float]] = []
     level = last = None
@@ -16,7 +16,7 @@ def clean(adj: Sequence[Optional[float]]) -> List[Optional[float]]:
                 level = 1.0
             else:
                 r = p / last - 1
-                level *= 1 + (r if abs(r) <= MAX_MOVE else 0.0)
+                level *= 1 + (r if abs(r) <= limit else 0.0)
             last = p
         out.append(level)
     return out
