@@ -1049,7 +1049,7 @@ BAR_ICON_SVGS = {
 # 升級遷移：把各頁已注入的舊版圖示還原回 emoji，再由 BAR_ICON_SVGS 注入新版。
 # 兩種舊變體：(a) #48 純線條（無 aria）；(b) #75 線條(.il)+實心(.if) 雙 SVG。
 # 分頁文字被隱藏 → 在 <a> 補 aria-label（只在還沒有 aria-label 時加，冪等）。
-TAB_ARIA = {'index': 'ETF', 'stocks': '個股', 'perspectives': '觀點', 'news': '消息'}
+TAB_ARIA = {'index': '今天', 'stocks': '個股', 'perspectives': '觀點', 'news': '消息'}
 TAB_ARIA_RE = re.compile(
     r'(<a class="tab[^"]*" href="(index|stocks|perspectives|news)\.html")(?=>)')
 BAR_STYLE = (
@@ -1774,7 +1774,7 @@ INSTALL_CARD = (
     '})();</script><!--/install-->')
 INSTALL_RE = re.compile(r'<!--install-->.*?<!--/install-->', re.S)
 BIP_RE = re.compile(r'<script id="bip">.*?</script>', re.S)
-INSTALL_ANCHOR = '<div class="card" id="temp"'
+INSTALL_ANCHOR = '<div class="foot">'
 
 
 def patch_install(html, fname):
@@ -2308,7 +2308,7 @@ def _plain_link(matched):
         m = _EP_RE.search(matched)
         ep = m.group(1) if m else ""
     label = ("最新一集：%s" % ep) if ep else "最新一集"
-    return ('<h2>\U0001F399\uFE0F 股癌</h2>'
+    return ('<h2>股癌</h2>'
             '<a href="%s" target="_blank" rel="noopener" class="box" '
             'style="display:block;text-decoration:none">\U0001F399\uFE0F %s'
             '<span class="muted" style="margin-left:8px;font-size:12px">'
@@ -2347,7 +2347,7 @@ def _gooaye_block(matched):
     body = "".join(
         '<div style="margin-top:6px">%s</div>' % html_escape(x) for x in lines)
     return (
-        '<h2>\U0001F399\uFE0F 股癌</h2>'
+        '<h2>股癌</h2>'
         '<div id="gooaye" class="box" style="border-left:3px solid var(--accent)">'
         '<div><b>%s</b>%s'
         '<span class="muted" style="margin-left:8px;font-size:12px">%s</span></div>'
