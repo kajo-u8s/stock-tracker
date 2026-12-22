@@ -179,10 +179,6 @@ NEWS_ADJUST_CAP = 8                # 微調上限（±分）
 NEWS_ADJUST_MAX_AGE_DAYS = 5       # 超過天數線性衰退到 0
 BRIEFING_MAX_AGE_DAYS = 5
 
-# 追蹤的 Podcast RSS（消息頁「最新一集」盒）。抓不到就用快取、再沒有就不顯示。
-# 換節目改這行即可（SoundOn 的 feed 格式：feeds.soundon.fm/podcasts/<id>.xml）。
-PODCAST_RSS = "https://feeds.soundon.fm/podcasts/954689a5-3096-43a4-a80b-7810b219cef3.xml"
-
 # Threads 關鍵字聲量（碎念風口段引用）。需要含 threads_keyword_search 權限的
 # access token，貼進 data/threads_token.txt 即自動啟用；沒有檔案就整段跳過。
 # （到 developers.facebook.com 你的 Threads App → 權限加 threads_keyword_search

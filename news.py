@@ -202,14 +202,6 @@ def render_news_page(data: Dict, briefing_html: str = None) -> str:
                      '（%s・已反映進大盤分數 %+.1f）</span></div>'
                      % (_esc(na.get("reason") or ""), _esc(na.get("asof") or ""),
                         float(na.get("delta") or 0)))
-    pod = data.get("podcast")
-    if pod:
-        parts.append('<a href="%s" target="_blank" rel="noopener" class="box" '
-                     'style="display:block;text-decoration:none">🎙️ 最新一集：%s'
-                     '<span class="muted" style="margin-left:8px;font-size:12px">%s・點了去聽，'
-                     '這裡不劇透</span></a>'
-                     % (_esc(pod.get("link") or "#"), _esc(pod.get("title") or ""),
-                        _esc(pod.get("date") or "")))
     def row(h):
         t, s = h["title"].strip(), h["source"].strip()
         if s and t.endswith(s):                          # Google News 的標題尾巴會再寫一次來源
