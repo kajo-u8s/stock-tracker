@@ -3536,6 +3536,7 @@ def main():
     touched = []
     for f in (sorted(glob.glob("*.html"))
               + sorted(glob.glob("stock/*.html")) + sorted(glob.glob("etf/*.html"))):
+        f = f.replace("\\", "/")      # Windows 的 glob 會給反斜線，寫進網址就壞了
         s = open(f, encoding="utf-8").read()
         # 只處理使用者頁面（有 apple-touch-icon 的那幾頁）
         if APPLE_RE.search(s) is None:
