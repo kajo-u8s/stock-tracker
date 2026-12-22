@@ -1049,7 +1049,7 @@ BAR_ICON_SVGS = {
 # 升級遷移：把各頁已注入的舊版圖示還原回 emoji，再由 BAR_ICON_SVGS 注入新版。
 # 兩種舊變體：(a) #48 純線條（無 aria）；(b) #75 線條(.il)+實心(.if) 雙 SVG。
 # 分頁文字被隱藏 → 在 <a> 補 aria-label（只在還沒有 aria-label 時加，冪等）。
-TAB_ARIA = {'index': '今天', 'stocks': '個股', 'perspectives': '觀點', 'news': '消息'}
+TAB_ARIA = {'index': 'ETF', 'stocks': '個股', 'perspectives': '觀點', 'news': '消息'}
 TAB_ARIA_RE = re.compile(
     r'(<a class="tab[^"]*" href="(index|stocks|perspectives|news)\.html")(?=>)')
 BAR_STYLE = (
@@ -1774,7 +1774,7 @@ INSTALL_CARD = (
     '})();</script><!--/install-->')
 INSTALL_RE = re.compile(r'<!--install-->.*?<!--/install-->', re.S)
 BIP_RE = re.compile(r'<script id="bip">.*?</script>', re.S)
-INSTALL_ANCHOR = '<div class="section-title">市場溫度計</div>'
+INSTALL_ANCHOR = '<div class="section-title">市場溫度</div>'
 
 
 def patch_install(html, fname):

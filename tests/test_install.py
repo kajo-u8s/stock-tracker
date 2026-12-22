@@ -12,3 +12,10 @@ def test_home_only_and_idempotent():
     assert ps.patch_install(once, "index.html") == (once, False)
     other, _ = ps.patch_install(PAGE, "stocks.html")
     assert 'id="install"' not in other and 'id="bip"' in other
+
+
+def test_real_home_has_install_card():
+    """引擎改過區塊標題後，按鈕曾經整個消失而沒有人發現。"""
+    import pathlib
+    home = pathlib.Path(ps.__file__).resolve().parent.parent / "index.html"
+    assert 'id="install"' in home.read_text(encoding="utf-8")
