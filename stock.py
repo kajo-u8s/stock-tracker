@@ -1162,20 +1162,6 @@ _KLINE_JS = """
 })();
 </script>"""
 
-_FAB = """
-<button class="fab" id="fab" aria-label="加入自選股" title="加入自選股">
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
- stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
-</button>
-<script>
-(function(){var f=document.getElementById('fab');if(!f)return;
-f.addEventListener('click',function(){
-  var i=document.getElementById('wlq');
-  if(i){try{i.focus({preventScroll:true});}catch(e){i.focus();}
-    i.scrollIntoView({behavior:'smooth',block:'center'});}
-});})();
-</script>"""
-
 _SEARCH_JS = """
 <script>
 let U=[];
@@ -1224,7 +1210,7 @@ function wlRow(c){
   return rowHTML(x,btns);
 }
 function renderWL(){
-  if(!WL.length){wlBox.innerHTML='<div class="muted" style="padding:8px 0">自選是空的：在下方搜尋結果按 ☆，或在上面輸入代碼加入。</div>';return;}
+  if(!WL.length){wlBox.innerHTML='<div class="muted" style="padding:8px 0">自選是空的：在上面搜尋個股，按 ☆ 就會加進來。</div>';return;}
   wlBox.innerHTML=WL.map(wlRow).join('');
 }
 if(wlBox)wlBox.addEventListener('click',function(e){
@@ -1253,7 +1239,7 @@ res.addEventListener('click',function(e){
 });
 box.addEventListener('input',function(){
   const q=box.value.trim();
-  if(!q){res.innerHTML='<div class="muted" style="padding:10px 0">輸入代碼或名稱開始搜尋（共 '+U.length+' 檔）…點一下可展開明細</div>';return;}
+  if(!q){res.innerHTML='';return;}
   const m=U.filter(function(x){return x.c.indexOf(q)===0 || x.n.indexOf(q)>=0;});
   m.sort(function(a,b){return b.s-a.s;});
   render(m);
@@ -1262,7 +1248,7 @@ box.addEventListener('input',function(){
 fetch('universe.json').then(function(r){if(!r.ok)throw 0;return r.json();}).then(function(data){
   U=data; for(var i=0;i<U.length;i++)byCode[U[i].c]=U[i];
   if(wlBox)renderWL();
-  if(box&&!box.value&&res)res.innerHTML='<div class="muted" style="padding:6px 0 10px">輸入代碼或名稱即時查全市場（共 '+U.length+' 檔・輕量分：環境＋籌碼＋估值＋技術，📢標示近期法說/重訊）</div>';
+  if(box&&box.value)box.dispatchEvent(new Event('input'));
 }).catch(function(){
   if(res)res.innerHTML='<div class="muted" style="padding:10px 0">個股清單載入失敗，請下拉重新整理。</div>';
   if(wlBox)wlBox.innerHTML='<div class="muted" style="padding:8px 0">清單載入失敗，請重新整理。</div>';
@@ -1413,8 +1399,31 @@ def _rec_record_line() -> str:
             '<b>大多數人買 0050 就夠了</b>，這份名單給想多做功課的人。</div>' % txt)
 
 
+def _page_html(title, nav_html, body, scripts):
+    return ('<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">'
+            '<meta http-equiv="refresh" content="%d">'
+            '<title>%s</title>%s</head><body>%s<div class="wrap wide">%s</div>%s</body></html>'
+            % (getattr(cfg, "STOCKS_REFRESH_SECONDS", 3600), title, _PAGE_CSS, nav_html, body, scripts))
+
+
+def _watch_html(n, gen, default_wl, nav_html):
+    """搜尋＋自選頁。進頁不自動聚焦輸入框：手機鍵盤只在使用者自己點搜尋框時才出現。"""
+    body = ('<h1>搜尋・自選</h1>'
+            '<div class="muted">分數越高＝數據越偏買方・%s</div>'
+            '<div class="searchwrap"><input id="q" type="search" enterkeyhint="search" '
+            'placeholder="🔎 輸入代碼或名稱（共 %d 檔）" aria-label="搜尋個股" autocomplete="off"></div>'
+            '<div id="res"></div>'
+            '<h2 style="font-size:16px;margin:18px 0 8px">⭐ 我的自選 '
+            '<span class="muted" style="font-weight:400">存在這台裝置的瀏覽器裡，換手機不會同步</span></h2>'
+            '<div id="wl"></div>'
+            '<div class="muted" style="margin-top:14px">分數＝環境＋籌碼＋估值＋技術，📢標示近期法說會/重訊。'
+            '<b>非投資建議</b>。</div>' % (gen, n))
+    return _page_html("搜尋・自選", nav_html, body, _SEARCH_JS.replace("__DEFWL__", default_wl))
+
+
 def render_stocks_page(recommendations, watchlist, universe, hot=None):
-    """產生 output/stocks.html：置頂長線強勢股名單 + 自選股完整卡片 + 全市場搜尋（輕量分）。"""
+    """產生 output/stocks.html（長線強勢股名單＋回測）與 output/watch.html（搜尋＋自選）。"""
     from dashboard import _esc, nav, with_pwa
     recommendations = recommendations or []
     watchlist = sorted(watchlist or [], key=lambda r: r["score"], reverse=True)
@@ -1438,12 +1447,9 @@ def render_stocks_page(recommendations, watchlist, universe, hot=None):
     ujson = json.dumps(uni, ensure_ascii=False)
     default_wl = json.dumps([str(c) for c in (getattr(cfg, "STOCK_WATCHLIST", []) or [])])
 
-    sections = ""
-    if uni:  # 搜尋欄置頂、且黏在頂端
-        sections += ('<div class="searchwrap"><input id="q" placeholder="🔎 搜尋個股代碼或名稱（共 %d 檔，點結果展開明細）" '
-                     'autocomplete="off"></div>'
-                     '<div id="res"><div class="muted" style="padding:6px 0 10px">'
-                     '輸入代碼或名稱即時查全市場（輕量分：環境＋籌碼＋估值＋技術，📢標示近期法說/重訊）</div></div>' % len(uni))
+    # 搜尋與自選獨立成 watch.html（分頁列的放大鏡）；這頁只留名單與回測
+    sections = ('<a class="card" href="watch.html" style="display:block;padding:12px 18px;margin:14px 0 4px;'
+                'color:inherit;text-decoration:none">🔎 <b>搜尋個股・我的自選</b> →</a>')
     if hot:
         # 今日風口榜：讓「為什麼是這個題材上榜」攤在陽光下（熱度＝成員平均20日動能＋法人買超）
         _hs = "｜".join("<b>%s</b> 20日%+.0f%%（%d檔・法人%+.0f千張）"
@@ -1468,24 +1474,12 @@ def render_stocks_page(recommendations, watchlist, universe, hot=None):
     if summary:
         sections += _embed_rec_backtest(summary, _esc)
 
-    # ⭐ 自選股：改為使用者可自編（存在瀏覽器 localStorage），預設帶入 config.STOCK_WATCHLIST
-    sections += _hdr("⭐ 我的自選", "你自己的觀察名單，存在瀏覽器裡（換手機不同步，這是特性不是 bug）")
-    sections += ('<div class="wladd"><input id="wlq" placeholder="輸入代碼加入（例 2330）" autocomplete="off">'
-                 '<button id="wlbtn">加入</button></div><div id="wl"></div>')
-
-    body = ('<h1>個股進場分數 <span class="muted">推薦 + 自選 + 搜尋</span></h1>'
+    body = ('<h1>個股進場分數 <span class="muted">長線強勢股名單</span></h1>'
             '<div class="muted">分數越高＝越值得分批進場（同一套邏輯）・%s</div>%s'
-            '<div class="muted" style="margin-top:14px">推薦＝每天從全市場自動挑「風口題材＋20日動能＋法人買超」'
-            '的中大型股（動能為主、綜合分當底，榜上至少一半保留給熱門題材），<b>非投資建議</b>。輕量分(搜尋用)＝環境＋籌碼＋估值＋技術(今日K線/收盤位置/漲跌，均線隨每日累積)，📢標示近期法說會/重訊。</div>'
+            '<div class="muted" style="margin-top:14px">名單＝每天從全市場挑離一年高點最近的強勢股，<b>非投資建議</b>。</div>'
             % (_esc(gen), sections))
 
-    html = ('<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8">'
-            '<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">'
-            '<meta http-equiv="refresh" content="%d">'
-            '<title>個股進場分數</title>%s</head><body>%s<div class="wrap wide">%s</div>%s%s%s</body></html>'
-            % (getattr(cfg, "STOCKS_REFRESH_SECONDS", 3600), _PAGE_CSS, nav("stocks", include_css=True), body,
-               _SEARCH_JS.replace("__DEFWL__", default_wl) if uni else "",
-               _KLINE_JS, _FAB))
+    html = _page_html("個股進場分數", nav("stocks", include_css=True), body, _KLINE_JS)
     os.makedirs(cfg.OUTPUT_DIR, exist_ok=True)
     # 全市場清單外部化成 universe.json（瀏覽器/SW 快取、只抓一次）→ 個股頁 HTML 從 ~600KB 瘦回 ~40KB
     if uni:
@@ -1494,6 +1488,8 @@ def render_stocks_page(recommendations, watchlist, universe, hot=None):
     path = os.path.join(cfg.OUTPUT_DIR, "stocks.html")
     with open(path, "w", encoding="utf-8") as f:
         f.write(with_pwa(html))
+    with open(os.path.join(cfg.OUTPUT_DIR, "watch.html"), "w", encoding="utf-8") as f:
+        f.write(with_pwa(_watch_html(len(uni), _esc(gen), default_wl, nav("watch", include_css=True))))
     return path
 
 

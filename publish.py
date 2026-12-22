@@ -112,6 +112,7 @@ def publish_site() -> str:
     url = publish_html()
     for fn, msg in (("backtest.html", "update backtest"), ("details.html", "update details"),
                     ("stocks.html", "update stocks"),
+                    ("watch.html", "update watch"),
                     ("universe.json", "update universe"),
                     ("news.html", "update news"), ("threads.html", "update threads"),
                     ("perspectives.html", "update perspectives"),
