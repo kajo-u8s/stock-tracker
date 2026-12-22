@@ -10,7 +10,7 @@ def test_block_escapes_and_low_card():
     b = me.block("etf", mk)
     assert 'data-mode="etf"' in b and "&quot;dd&quot;: -0.2239" in b
     c = me.low_card(mk)
-    assert "−22.4%" in c and "10 月 6 日" in c and "0050 離高點 <b>−18.6%</b>" in c
+    assert "−22.4%" in c and "10 月 6 日" in c and "−18.6%" in c
     assert "None" not in me.low_card({"dd": 0.0, "peak": "2026-10-06"})
 
 

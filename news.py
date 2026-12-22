@@ -13,7 +13,7 @@ import datetime as dt
 import re
 import urllib.parse
 import xml.etree.ElementTree as ET
-from typing import Dict, List, Optional
+from typing import Dict, Optional
 
 import requests
 
@@ -95,7 +95,7 @@ def _name_map(shared):
         nm = (stocks.get(c) or {}).get("name")
         if nm and len(nm) >= 2:
             name2code[nm] = c
-    return name2code, set(stocks.keys())
+    return name2code, {c: (v or {}).get("name") or c for c, v in stocks.items()}
 
 
 def _tag(title, name2code, valid_codes):
@@ -103,10 +103,9 @@ def _tag(title, name2code, valid_codes):
     for nm, c in name2code.items():
         if nm in title:
             tags.append((c, nm))
-    for m in re.findall(r"\d{4}[A-Z]?", title):       # 標題中的四碼，需是真實代碼
+    for m in re.findall(r"(?<![\d,.])\d{4}[A-Z]?(?![\d,.%]|\s*[年點元])", title):   # 四碼且是真實代碼；年份、點數、價格不算
         if m in valid_codes and not any(c == m for c, _ in tags):
-            nm = ""
-            tags.append((m, m))
+            tags.append((m, valid_codes[m]))
     # 去重
     out, seen = [], set()
     for c, nm in tags:
@@ -166,15 +165,13 @@ def assess(shared=None, twii_close=None) -> Optional[Dict]:
 _CSS = """<style>
 body{margin:0;background:#f5f8fb;color:#17293a;font-family:"Segoe UI","Microsoft JhengHei",system-ui,sans-serif;line-height:1.6}
 .wrap{max-width:860px;margin:0 auto;padding:26px 20px 70px}
-h1{font-size:23px;margin:0 0 2px}.muted{color:#5f7183;font-size:13px}a{color:#2478c8;text-decoration:none}
-h2{font-size:16px;margin:22px 0 10px;padding-left:10px;border-left:3px solid #2478c8}
+h1{font-size:24px;margin:0 0 2px}.muted{color:#5f7183;font-size:13px}a{color:#2478c8;text-decoration:none}
+h2{font-size:15px;margin:26px 0 12px;padding-left:10px;border-left:3px solid #2478c8}
 .box{background:#ffffff;border:1px solid #dbe4ee;border-radius:12px;padding:12px 16px;margin-bottom:10px}
-.nrow{padding:11px 2px;border-bottom:1px solid #222936}
-.nt{font-size:15px}.src{color:#5f7183;font-size:12px}
-.chip{display:inline-block;font-size:12px;padding:2px 9px;border-radius:7px;margin:5px 6px 0 0;background:#1e2a44}
-.green{color:#28c76f}.amber{color:#f6a821}.red{color:#ea5455}
-.warn{background:rgba(246,168,33,.10);border:1px solid rgba(246,168,33,.35);color:#ffd98a;
-  padding:9px 13px;border-radius:9px;font-size:12.5px;margin-bottom:12px}
+.nl{padding:4px 18px}.nr{padding:12px 0;border-top:1px solid #e8eef4}.nr:first-child{border-top:0}
+.nr a{display:block;color:#17293a;font-size:15px;line-height:1.55}.src{color:#5f7183;font-size:12.5px;margin-right:8px}
+.chip{display:inline-block;font-size:12.5px;padding:1px 8px;border-radius:7px;margin:4px 6px 0 0;background:#eef3f8;color:#17293a;white-space:nowrap}
+.up{color:#c23030}.dn{color:#1a7f4b}summary{min-height:48px;line-height:48px;color:#1f6bb0;font-weight:700;font-size:14px;cursor:pointer}
 .brief{background:#141b27;border:1px solid #dbe4ee;border-radius:12px;padding:14px 18px;white-space:pre-wrap;font-size:14px}
 </style>"""
 
@@ -190,8 +187,8 @@ def render_news_page(data: Dict, briefing_html: str = None) -> str:
              '<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">',
              '<meta http-equiv="refresh" content="%d">' % getattr(cfg, "REFRESH_SECONDS", 1800),
              '<title>市場消息</title>', _CSS, '</head><body>', nav("news", include_css=True),
-             '<div class="wrap">', '<h1>📰 市場消息</h1>',
-             '<div class="muted">%s</div>' % _esc(data.get("generated_at", ""))]
+             '<div class="wrap">', '<h1>消息</h1>',
+             '<div class="muted">%s 更新・非投資建議</div>' % _esc(data.get("generated_at", ""))]
 
     if briefing_html:
         parts.append('<h2>每日 AI 簡報（已多源查證真偽・非投資建議）</h2>')
@@ -213,22 +210,20 @@ def render_news_page(data: Dict, briefing_html: str = None) -> str:
                      '這裡不劇透</span></a>'
                      % (_esc(pod.get("link") or "#"), _esc(pod.get("title") or ""),
                         _esc(pod.get("date") or "")))
-    parts.append('<h2>自動新聞監控</h2>')
-    parts.append('<div class="warn">⚠️ 這區是機器抓的「標題」、<b>沒有判斷真偽</b>——新聞是拿來對照籌碼的，不是拿來當進場理由的；個股標籤旁是用「近期價格反應」'
-                 '量化的『是否已反映』。真偽與合理性以上方 AI 簡報為準。非投資建議。</div>')
-    if data.get("market"):
-        parts.append('<div class="box">🌡️ 大盤：%s</div>' % _esc(data["market"]))
-    for h in data["headlines"]:
-        parts.append('<div class="nrow">')
-        link = h.get("link") or "#"
-        parts.append('<div class="nt"><a href="%s" target="_blank" rel="noopener">%s</a> '
-                     '<span class="src">%s</span></div>' % (_esc(link), _esc(h["title"]), _esc(h["source"])))
-        for c, nm, r in h.get("react", []):
-            parts.append('<span class="chip"><b>%s</b> %s ・ 近5日 <span class="%s">%+.1f%%</span> ・ %s</span>'
-                         % (_esc(nm or c), _esc(c), r["light"], r["d5"] * 100, _esc(r["label"])))
-        parts.append('</div>')
-    parts.append('<div class="muted" style="margin-top:16px">新聞來源：Google News、鉅亨網（自動聚合）。'
-                 '本頁為研究與決策輔助，非投資建議。</div>')
+    def row(h):
+        t, s = h["title"].strip(), h["source"].strip()
+        if s and t.endswith(s):                          # Google News 的標題尾巴會再寫一次來源
+            t = t[:-len(s)].rstrip(" -－|｜")
+        chips = "".join('<span class="chip">%s <b class="%s">%+.1f%%</b></span>'
+                        % (_esc(nm or c), "up" if r["d5"] >= 0 else "dn", r["d5"] * 100) for c, nm, r in h.get("react", []))
+        return ('<div class="nr"><a href="%s" target="_blank" rel="noopener">%s</a><span class="src">%s</span>%s</div>'
+                % (_esc(h.get("link") or "#"), _esc(t), _esc(s), chips))
+    heads = data["headlines"]
+    parts.append('<h2>新聞標題</h2><div class="muted" style="margin:-6px 0 10px">機器自動抓的，沒有查證真假。標籤是那檔股票近 5 日漲跌。</div>')
+    parts.append('<div class="box nl">%s%s</div>' % (
+        "".join(row(h) for h in heads[:10]),
+        '<details><summary>再看 %d 則</summary>%s</details>' % (len(heads) - 10, "".join(row(h) for h in heads[10:])) if len(heads) > 10 else ""))
+    parts.append('<div class="muted" style="margin-top:16px">來源：Google News、鉅亨網。</div>')
     parts.append('</div></body></html>')
     html = with_pwa("".join(parts))
     os.makedirs(cfg.OUTPUT_DIR, exist_ok=True)

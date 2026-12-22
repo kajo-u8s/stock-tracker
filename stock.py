@@ -1045,6 +1045,11 @@ body{margin:0;background:#f5f8fb;color:#17293a;font-family:"Segoe UI","Microsoft
 .wrap{max-width:680px;margin:0 auto;padding:26px 20px 70px}
 .wrap.wide{max-width:1320px}
 h1{font-size:24px;margin:0 0 2px}.section-title{font-size:15px;font-weight:700;margin:26px 0 12px;padding-left:10px;border-left:3px solid #2478c8}.muted{color:#5f7183;font-size:13.5px}
+.pk{display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding:9px 0;font-size:14.5px;border-bottom:1px solid #e8eef4}.pk span{color:#5f7183;font-size:13px}
+.rl{display:block!important;padding:16px 18px;font-size:14px}.rl table{display:table;width:100%;border-collapse:collapse}.rl a{font-weight:700;text-decoration:none;font-size:15px}
+.rl tr:not(.mchk){border-top:1px solid #e8eef4}.rl tr:not(.mchk) td{padding:5px 0}.rl td:nth-child(2){text-align:right;white-space:nowrap}.rl td:nth-child(3){width:68px;text-align:right}
+.up{color:#c23030}.dn{color:#1a7f4b}.two{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:8px}.two span{display:block;font-size:12.5px;color:#5f7183}.two b{font-size:23px;line-height:1.35}
+.how summary{min-height:44px;line-height:44px;color:#1f6bb0;font-weight:700;font-size:13.5px}.how p{margin:0 0 10px;font-size:13.5px;line-height:1.7}
 .cardgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:16px;margin-bottom:8px}
 @media(max-width:560px){.cardgrid{grid-template-columns:1fr}.wrap{padding:20px 14px 60px}}
 .card{background:#ffffff;border:1px solid #dbe4ee;border-radius:16px;padding:18px 22px}
@@ -1072,6 +1077,9 @@ input:focus{border-color:#2478c8}
 .mk.tse{background:rgba(91,156,255,.18);color:#2478c8}
 .mk.otc{background:rgba(246,168,33,.18);color:#8a5f14}
 .green{color:#28c76f}.amber{color:#f6a821}.red{color:#ea5455}
+#wl,#res{background:#fff;border:1px solid #dde6ef;border-radius:16px;box-shadow:0 10px 26px rgba(30,60,100,.08);padding:4px 16px}
+#wl .sitem:last-child,#res .sitem:last-child{border-bottom:0}#wl .srow .mk{display:none}
+#wl .mini,#res .mini{display:flex;gap:14px}#wl .mini span,#res .mini span{min-width:0!important}
 .wladd{display:flex;gap:8px;margin:6px 0 10px}
 .wladd input{flex:1;min-width:0;padding:10px 14px;border-radius:12px}
 .wladd button{padding:10px 18px;border-radius:12px;border:1px solid #cfdae6;
@@ -1275,39 +1283,37 @@ fetch('universe.json').then(function(r){if(!r.ok)throw 0;return r.json();}).then
 
 
 def list_table(recs, listing, esc):
-    """名單表：選股當天離高點多近、換股後漲跌，附 0050 對照。"""
+    """名單：先看整體輸贏，再一檔一列，檢查在原地展開。"""
     rows = "".join(
-        '<tr style="border-top:1px solid #dbe4ee"><td style="padding:9px 4px"><a href="rec_stocks.html#s%s" '
-        'style="font-weight:700;text-decoration:none">%s</a> <span class="muted">%s<br>%s</span></td>'
-        '<td style="text-align:right;padding:9px 4px">%+.1f%%</td><td style="text-align:right;padding:9px 4px"><b>%s</b><br>'
-        '<button type="button" class="mb sm" data-chk="%s" aria-expanded="false" aria-label="檢查%s">檢查</button></td></tr>'
-        % (esc(r["code"]), esc(r["name"]), esc(r["code"]), esc(r.get("industry") or "—"), r["near"] * 100,
-           "—" if r["ret"] is None else "%+.1f%%" % (r["ret"] * 100), esc(r["code"]), esc(r["name"])) for r in recs)
+        '<tr><td><a href="rec_stocks.html#s%s">%s</a> <span class="muted">%s・%s</span></td><td><b class="%s">%s</b></td>'
+        '<td><button type="button" class="mb sm" data-chk="%s" aria-expanded="false" aria-label="檢查%s">檢查</button></td></tr>'
+        % (esc(r["code"]), esc(r["name"]), esc(r["code"]), esc(r.get("industry") or "—"),
+           "" if r["ret"] is None else "up" if r["ret"] >= 0 else "dn", "—" if r["ret"] is None else "%+.1f%%" % (r["ret"] * 100),
+           esc(r["code"]), esc(r["name"])) for r in recs)
     rets = [r["ret"] for r in recs if r["ret"] is not None]
-    avg = ('<div style="margin:0 0 8px">換股後平均 <b>%+.1f%%</b>，同期 0050 <b>%+.1f%%</b>。</div>'
+    avg = ('<div class="two"><div><span>名單平均</span><b>%+.1f%%</b></div><div><span>同期 0050</span><b>%+.1f%%</b></div></div>'
            % (sum(rets) / len(rets) * 100, recs[0]["ret0050"] * 100)) if rets and recs[0]["ret0050"] is not None else ""
-    note = ("" if listing.get("counted") else
-            '<div style="margin:0 0 8px"><b>這一季是試排，不算成績。</b>名單是 %s 才用規則回頭排出來的，正式紀錄從 2027 年 1 月第一個交易日開始。</div>'
-            % esc(listing["made"]))
-    return ('<div class="card" style="display:block;font-size:14px;line-height:1.7">%s%s'
-            '<table style="display:table;width:100%%;border-collapse:collapse;font-size:13.5px"><thead><tr class="muted">'
-            '<th style="text-align:left;padding:4px">股票</th><th style="text-align:right;padding:4px">選股時離高點</th>'
-            '<th style="text-align:right;padding:4px">換股後</th></tr></thead><tbody id="reclist">%s</tbody></table></div>' % (note, avg, rows))
+    note = "" if listing.get("counted") else "<b>這一季是試排，不算成績</b>，正式紀錄從 2027 年 1 月開始。"
+    return ('<div class="card rl">%s<div class="muted" style="line-height:1.7">%s%s</div><details class="how"><summary>怎麼選、過去準不準</summary>%s</details>'
+            '<table><tbody id="reclist">%s</tbody></table></div>' % (avg, note, _verdict_line(), _how_html(listing, esc), rows))
 
 
-def _rec_record_line() -> str:
-    """名單上方一行考試結果＋完整報告連結。"""
+def _exam():
     import claims_page
-    x = claims_page._load(claims_page.LIST_REPORT)
-    txt = ""
-    if x:
-        txt = ("用 2010～2022 年考過一次：每年約賺 %.1f%%，0050 是 %.1f%%；但最大跌幅 %.1f%% 比 0050 的 %.1f%% 深，三條標準過了 %d 條，%s。"
-               % (x["cagr"]["list"] * 100, x["cagr"]["b0050"] * 100, -x["mdd"]["list"] * 100, -x["mdd"]["b0050"] * 100,
-                  sum(x["pass"]), "及格" if all(x["pass"]) else "不及格，所以只叫觀察名單"))
-    return ('<div class="muted" style="font-size:12.5px;margin:-4px 0 10px;line-height:1.6">%s'
-            '<b>大多數人買 0050 就夠了</b>，這份名單給想多做功課的人。</div>'
-            '<a class="card" href="rec_backtest.html" style="display:block;padding:12px 18px;margin:0 0 12px;'
-            'color:inherit;text-decoration:none"><b>名單怎麼選、過去準不準：完整報告</b> →</a>' % txt)
+    return claims_page._load(claims_page.LIST_REPORT)
+
+
+def _verdict_line() -> str:
+    x = _exam()
+    return "" if not x or all(x["pass"]) else "過去的考試沒有及格，只供觀察，<b>大多數人買 0050 就夠了</b>。"
+
+
+def _how_html(listing, esc) -> str:
+    x = _exam()
+    txt = ("用 2010～2022 年考過一次：每年約賺 %.1f%%，0050 是 %.1f%%；最大跌幅 %.1f%%，0050 是 %.1f%%。三條標準過了 %d 條。"
+           % (x["cagr"]["list"] * 100, x["cagr"]["b0050"] * 100, -x["mdd"]["list"] * 100, -x["mdd"]["b0050"] * 100, sum(x["pass"]))) if x else ""
+    return ('<p>成交金額前 100 大、近四季有獲利的上市公司裡，離一年高點最近的 20 檔，每季換一次。這一季的名單在 %s 排出來。</p><p>%s</p>'
+            '<p><a href="rec_backtest.html">完整報告</a></p>' % (esc(listing["made"]), txt))
 
 
 def _page_html(title, nav_html, body, scripts):
@@ -1321,7 +1327,7 @@ def _page_html(title, nav_html, body, scripts):
 def _watch_html(n, gen, default_wl, nav_html):
     """搜尋＋自選頁。進頁不自動聚焦輸入框：手機鍵盤只在使用者自己點搜尋框時才出現。"""
     body = ('<h1>自選</h1>'
-            '<div class="muted">每項是贏過全市場幾 %%，不給總分・%s</div>'
+            '<div class="muted">%s 更新・數字是贏過全市場幾 %%</div>'
             '<div class="searchwrap"><input id="q" type="search" enterkeyhint="search" '
             'placeholder="輸入代碼或名稱（共 %d 檔）" aria-label="搜尋個股" autocomplete="off"></div>'
             '<div id="res"></div>'
@@ -1340,9 +1346,6 @@ def render_stocks_page(recommendations, watchlist, universe, hot=None, listing=N
     watchlist = sorted(watchlist or [], key=lambda r: r["score"], reverse=True)
     gen = (recommendations or watchlist or [{"generated_at": ""}])[0].get("generated_at", "")
 
-    def _hdr(t, sub):
-        return ('<div class="section-title">%s</div><div class="muted" style="margin:-6px 0 10px">%s</div>' % (t, sub))
-
     uni = [{"c": x["code"], "n": x["name"], "ch": x["chips"], "v": x["val"], "tk": x.get("tech"),
             "td": x.get("tech_disp", ""), "fg": x.get("flag", ""), "ft": x.get("flagtxt", ""),
             "i": x.get("industry", ""), "t": "/".join(x.get("themes", [])),
@@ -1355,24 +1358,19 @@ def render_stocks_page(recommendations, watchlist, universe, hot=None, listing=N
 
     sections = heat = ""
     if hot:
-        # 今日風口榜：讓「為什麼是這個題材上榜」攤在陽光下（熱度＝成員平均近4週漲幅＋法人買超）
-        _hs = "｜".join("<b>%s</b> 近4週%+.0f%%（%d檔・法人%+.0f千張）"
-                        % (_esc(t["theme"]), t["mom"] * 100, t["n"], t["net5"] / 1e6)
-                        for t in hot)
-        heat = ('<div class="section-title">今日風口</div><div class="card" style="padding:12px 18px;font-size:13.5px">%s'
-                     '<div class="muted" style="font-size:12px;margin-top:4px">'
-                     '熱度每天實算：題材成員平均近 4 週漲幅＋法人合計買超，平均漲幅 ≤+2%% 不算熱。'
-                     '沒上榜的題材不是沒在追，是今天不夠熱。</div></div>' % _hs)
+        heat = ('<div class="section-title">今日風口</div><div class="card" style="padding:6px 18px">%s'
+                '<div class="muted" style="font-size:12.5px;padding:4px 0 8px">題材成員近 4 週平均漲幅，和法人近 5 日買賣超。漲多不等於會繼續漲。</div></div>'
+                % "".join('<div class="pk"><b>%s</b><span>%+.0f%%　法人 %+.0f 千張</span></div>'
+                          % (_esc(t["theme"]), t["mom"] * 100, t["net5"] / 1e6) for t in hot))
     if recommendations:
-        sections += _hdr("強勢股觀察名單", "%s 季・每季換一次・非投資建議" % _esc(listing["quarter"].replace("Q", " 年第 ")))
-        sections += _rec_record_line()
+        sections += '<div class="section-title">強勢股觀察名單・%s 季</div>' % _esc(listing["quarter"].replace("Q", " 年第 "))
         sections += list_table(recommendations, listing, _esc)
 
     import me
     sections_top = me.block("stk", {"dd": 0, "peak": ""})     # 個股頁不看大盤的線
     body = ('<h1>個股</h1>'
-            '<div class="muted">更新 %s</div>%s%s'
-            '<div class="muted" style="margin:10px 0 0">名單＝成交金額前 100 大、近四季有獲利的上市公司裡，離一年高點最近的 20 檔。<b>非投資建議</b>。</div>%s'
+            '<div class="muted">%s 更新・非投資建議</div>%s%s'
+            '%s<div class="muted" style="margin:18px 4px 0"><a href="stock/">熱門台股數據</a></div>'
             % (_esc(gen), sections_top, sections, heat))
 
     html = _page_html("個股", nav("stocks", include_css=True), body, "").replace(

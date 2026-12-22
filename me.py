@@ -138,7 +138,8 @@ if(form.k==='cap'){a=num(v(1));c=num(v(2));if(v(1)===''||v(2)===''||!(a>=0&&a<=1
 if(form.k==='load'){try{var o=JSON.parse(v(1));if(!o||!Array.isArray(o.lots))throw 0;S=clean(o)}catch(e){return bad('這不是備份文字。')}}
 form=null;save();draw()}
 function draw(){var R=P&&sum(),m=msg?'<div class="card mec" role="status">'+msg+'</div>':'';
-root.innerHTML=m+(!P?intro():MODE==='etf'?(form&&!R.cash&&!R.e.n?'':bookEtf(R))+formHtml():todayStk(R)+urges(R)+formHtml()+bookStk(R))+backup();
+var bk=has()||MODE==='etf'?backup():'';
+root.innerHTML=m+(!P?intro():MODE==='etf'?(form&&!R.cash&&!R.e.n?'':bookEtf(R))+formHtml():todayStk(R)+urges(R)+formHtml()+bookStk(R))+bk;
 if(P&&MODE==='stk')S.urge.forEach(function(u){if(judge(u))u.seen=1})}
 root.addEventListener('click',function(e){var t=e.target.closest('[data-act]');if(!t||t.disabled)return;
 if(P)return act(t);t.disabled=true;t.textContent='讀取行情中…';load(function(){act(t)})});
@@ -182,7 +183,7 @@ _CSS = """<style>.mec{display:block;padding:16px 18px;margin:14px 0;line-height:
 .mi{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-top:1px solid rgba(120,140,170,.22);font-size:14px}.mi>div:last-child{white-space:nowrap}
 .mec details{margin-top:8px}.mec summary{min-height:44px;display:list-item;line-height:44px;font-size:14px}
 .mf label{display:block;font-size:13px;margin:8px 0}.mf input,.mf textarea{display:block;width:100%;box-sizing:border-box;min-height:44px;margin-top:3px;padding:8px 10px;font-size:16px;border:1px solid #cfdbe7;border-radius:10px;background:#fff;color:inherit}
-.mk{padding:12px 14px;margin:8px 0;border-radius:12px;background:rgba(47,124,196,.08)}.mbk{margin:-4px 4px 10px}.mbk summary{min-height:44px;line-height:44px;font-size:13px;color:#5b6d80}.mchk td{padding:0 0 12px}.me2{color:#b3261e;font-size:14px;font-weight:700}</style>"""
+.mk{padding:12px 14px;margin:8px 0;border-radius:12px;background:rgba(47,124,196,.08)}.lowq{margin-top:8px;font-size:13.5px;line-height:1.7}.lowq summary{min-height:44px;line-height:44px;color:#1f6bb0;font-weight:700}.mbk{margin:-4px 4px 10px}.mbk summary{min-height:44px;line-height:44px;font-size:13px;color:#5b6d80}.mchk td{padding:0 0 12px}.me2{color:#b3261e;font-size:14px;font-weight:700}</style>"""
 
 
 def market(yh):
@@ -215,17 +216,15 @@ def block(mode, mk) -> str:
     return _CSS + '<div id="me" data-mode="%s" data-mk="%s"></div>' % (mode, adv) + _JS
 
 
-def low_card(mk) -> str:
-    """首頁第一張卡：大盤和 ETF 離高點多遠。只描述，不說現在是不是低點。"""
+def low_card(mk, tail="") -> str:
+    """大盤和 ETF 離一年高點多遠，並排三格。只描述，不說現在是不是低點。"""
     peak = dt.date.fromisoformat(mk["peak"])
-    etf = "，".join("%s 離高點 <b>%s</b>" % (x["c"], _pct(x["dd"])) for x in mk.get("etf") or [])
-    return ('<div class="card" id="low" style="display:block;margin:10px 0 14px">'
-            '<div style="font-size:12.5px;color:var(--muted)">大盤離一年高點</div>'
-            '<div style="font-size:34px;font-weight:800;line-height:1.3;color:var(--accent)">%s</div>'
-            '<div style="font-size:13.5px;line-height:1.7">高點在 %d 月 %d 日。%s</div>'
-            '<details style="margin-top:6px;font-size:13.5px;line-height:1.7"><summary style="min-height:44px;line-height:44px;'
-            'color:var(--accent);font-weight:700">等低點划算嗎？</summary>%s</details></div>'
-            % (_pct(mk["dd"]), peak.month, peak.day, etf + "。" if etf else "", DIP_NOTE))
+    cells = "".join('<div><div class="tn">%s</div><div class="tv" style="font-size:23px;color:var(--accent)">%s</div></div>' % (n, _pct(v))
+                    for n, v in [("大盤", mk["dd"])] + [(x["c"], x["dd"]) for x in mk.get("etf") or []])
+    return ('<div class="card" id="low" style="display:block;padding:16px 20px">'
+            '<div class="tn">離一年高點（大盤高點 %d 月 %d 日）</div><div class="tm" style="margin-top:8px">%s</div>'
+            '<details class="lowq"><summary>等低點划算嗎？</summary>%s</details>%s</div>'
+            % (peak.month, peak.day, cells, DIP_NOTE, tail))
 
 
 def _pct(x):

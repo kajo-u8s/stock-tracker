@@ -102,6 +102,16 @@ def badge(v: str) -> str:
             'border-radius:8px;padding:2px 9px">%s</span>' % (COLOR.get(v, "#5b6d80"), v))
 
 
+def inline(items: List[Dict], first: Optional[Dict] = None) -> str:
+    """首頁用：一張卡列出全部題目，原地展開；本週那題排第一並先打開。"""
+    from dashboard import _esc
+    fid = first["id"] if first else None
+    return '<div class="card fold" id="claims" style="display:block">%s</div>' % "".join(
+        '<details%s><summary>%s%s</summary><p>%s</p></details>'
+        % (" open" if x["id"] == fid else "", _esc(x["q"]), badge(x["v"]), _esc(x["a"]))
+        for x in sorted(items, key=lambda x: x["id"] != fid))
+
+
 def page(items: List[Dict]) -> str:
     import stock
     from dashboard import _esc, nav, with_pwa

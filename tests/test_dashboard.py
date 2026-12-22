@@ -27,7 +27,7 @@ def test_home_leads_with_advice():
     assert 'id="low"' not in html                    # 沒有大盤資料就只剩照扣
     r["low"] = {"dd": -0.2239, "peak": "2026-10-06", "etf": []}
     html = dashboard.render(r, i, [], m)
-    assert html.index('id="low"') < html.index('id="me"') < html.index("定額照扣") < html.index("<h2>市場溫度")
+    assert html.index("<h2>市場溫度") < html.index('id="low"') < html.index("定額照扣") < html.index('id="me"')
 
 
 def test_home_has_no_pillar_cards_or_multiplier():
@@ -55,10 +55,12 @@ def test_details_has_pillars():
 
 def test_home_shows_claim_of_the_week_and_mine():
     r, i, m = _fake()
-    assert 'href="mine.html"' in dashboard.render(r, i, [], m)
-    r["claim"] = {"id": "ma20", "q": "跌破月線就該賣？", "v": "不成立", "a": "照做每年 4.8%。"}
+    a = {"id": "us", "q": "美股漲台股就會漲？", "v": "成立", "a": "開高機率 88%。"}
+    b = {"id": "ma20", "q": "跌破月線就該賣？", "v": "不成立", "a": "照做每年 4.8%。"}
+    r["claims"], r["claim"] = [a, b], b
     h = dashboard.render(r, i, [], m)
-    assert 'href="claims.html#ma20"' in h and h.index('id="advice"') < h.index("本週驗證") < h.index("<h2>市場溫度")
+    assert h.index("跌破月線就該賣？") < h.index("美股漲台股就會漲？")          # 本週那題排第一
+    assert h.count("<details open>") == 1 and "照做每年 4.8%。" in h
 
 
 def test_home_is_short_and_thermometer_moved_to_details():
@@ -70,3 +72,13 @@ def test_home_is_short_and_thermometer_moved_to_details():
     d = dashboard.render_details(r, i, m, score_history=[["2026-12-19", 50], ["2026-12-20", 52]])
     assert 'id="gauge"' in d and 'id="score-hist"' in d and "echarts@" in d
     assert "資料來源" in d and '"score_history": [["2026-12-19", 50]' in d
+
+
+def test_talk_lists_stocks_as_rows():
+    mono = ["今天大盤 50 分。看看就好。", "風口：現在錢在追AI。盯的名單：廣積 8050（20日+47%）。漲多的題材，追之前先想想自己是第幾棒。",
+            "翻便宜貨的：百和 9938（PB 0.70）。便宜是安全邊際不是保證上漲，抱得住再買。", "以上是碎念不是明牌。"]
+    persp = [{}, {"picks": [{"name": "廣積", "code": "8050", "why": "20日+47%"}]},
+             {"picks": [{"name": "百和", "code": "9938", "why": "PB 0.70（全市場中位數的 0.5 倍）　殖利率為大盤 2.5 倍・法人5日+9張"}]}, {}]
+    h = dashboard.talk_html(mono, persp)
+    assert h.count('class="pk"') == 2 and "盯的名單" not in h and "明牌" not in h
+    assert "PB 0.70・法人5日+9張" in h and "殖利率" not in h

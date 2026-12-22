@@ -43,7 +43,17 @@ html{scroll-behavior:smooth}
 .verdict{display:flex;flex-direction:column;justify-content:center}
 .badge{display:inline-block;padding:4px 12px;border-radius:999px;font-weight:700;font-size:15px;width:fit-content}
 .verdict h2{font-size:30px;margin:6px 0}
-#temp .verdict h2{font-size:18px;margin:0}#temp .verdict p{margin:4px 0 0;font-size:13.5px}
+#temp{display:block;margin:12px 0 0;padding:18px 20px}#temp .verdict h2{font-size:30px;line-height:1.25;margin:0}#temp .verdict p{margin:2px 0 14px;font-size:14px}
+.tbar{position:relative;height:10px;border-radius:5px;background:linear-gradient(90deg,#2f7cc4,#c3ccd6 50%,#d98a2b)}
+.tbar i{position:absolute;top:-4px;width:18px;height:18px;margin-left:-9px;border-radius:50%;background:#fff;border:4px solid #17293a;box-sizing:border-box}
+.tl{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-top:6px}
+.tm{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:14px}.tn{font-size:12px;color:var(--muted);white-space:nowrap}.tv{font-size:19px;font-weight:800;line-height:1.4}
+.tb{height:4px;border-radius:2px;background:#e4ebf2}.tb i{display:block;height:4px;border-radius:2px;background:#7fa9d0}
+.fold{display:block;padding:2px 18px}.fold details+details{border-top:1px solid rgba(120,140,170,.22)}
+.fold summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:52px;font-size:15px;font-weight:700;cursor:pointer;list-style:none}
+.fold summary::-webkit-details-marker{display:none}.fold summary span{flex:none}.fold p{margin:0 0 14px;font-size:14px;line-height:1.7}
+.tk{padding:14px 0;border-top:1px solid rgba(120,140,170,.22)}.tk:first-child{border-top:0;padding-top:4px}.tk h3{font-size:15px;margin:0 0 4px}.tk p{margin:0;font-size:14.5px;line-height:1.75}
+.pk b{flex:none}.pk{display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding:7px 0;font-size:14px}.pk span{color:var(--muted);font-size:12.5px;text-align:right}
 .verdict p{color:var(--muted);margin:6px 0 14px}
 .mult{font-size:15px}
 .mult b{font-size:26px;color:var(--accent)}
@@ -297,7 +307,7 @@ GLASS_SVG = ('<svg width="0" height="0" style="position:absolute;pointer-events:
 def nav(active="", include_css=False):
     """底部分頁列（iOS 風格）。消息＝首頁。回測收進大盤子頁，不在主分頁。
     active ∈ news/index/stocks（在回測頁傳 index，視為大盤子頁）。"""
-    tabs = [("index.html", "index", "📊", "ETF"), ("stocks.html", "stocks", "📈", "個股"),
+    tabs = [("index.html", "index", "📊", "今天"), ("stocks.html", "stocks", "📈", "個股"),
             ("perspectives.html", "debate", "🗣️", "觀點"), ("news.html", "news", "📰", "消息")]
     items = "".join('<a class="tab%s" href="%s"><span class="ic">%s</span><span>%s</span></a>'
                     % (" on" if k == active else "", href, ic, lb) for href, k, ic, lb in tabs)
@@ -339,6 +349,18 @@ def _load_json(name: str):
 
 def _pct(v) -> str:
     return "—" if v is None else "%.1f%%" % (v * 100)
+
+
+def _temp_card(result: Dict) -> str:
+    """首頁最上面的溫度卡。h2＋p 的寫法和 class="verdict" 是網站盤前更新與 SEO 認首頁的依據，不能改。"""
+    c = max(0.0, min(100.0, float(result["composite"])))
+    mini = "".join(
+        '<div><div class="tn">%s</div><div class="tv">%.0f</div><div class="tb"><i style="width:%.0f%%"></i></div></div>'
+        % (_esc(p["name"].split("（")[0]), p["score"], p["score"]) for p in result.get("pillars", []) if p.get("weight"))
+    return ('<div class="card" id="temp"><div class="verdict"><h2>市場溫度 %.1f</h2><p>%s</p></div>'
+            '<div class="tbar" role="img" aria-label="0 最冷，100 最熱，現在 %.0f"><i style="left:%.1f%%"></i></div>'
+            '<div class="tl"><span>冷</span><span>熱</span></div><div class="tm">%s</div></div>'
+            % (result["composite"], _esc(result["action"]), c, c, mini))
 
 
 def _thermometer(result: Dict, score_history: List) -> List[str]:
@@ -543,8 +565,8 @@ def render(result: Dict, indicators: List[Dict], score_history: List, meta: Dict
     parts.append(nav("index", include_css=True))
     parts.append('<div class="wrap">')
 
-    parts.append('<h1>ETF 挑低點</h1>')
-    parts.append('<div class="sub">資料時間：%s　｜　每天開盤前自動更新・非投資建議</div>'
+    parts.append('<h1>今天</h1>')
+    parts.append('<div class="sub">%s 更新・非投資建議</div>'
                  % _esc(meta.get("generated_at", "")))
 
     failed = meta.get("sources_failed") or []
@@ -552,42 +574,31 @@ def render(result: Dict, indicators: List[Dict], score_history: List, meta: Dict
         parts.append('<div class="warn">部分資料源本次無法取得，已自動跳過並重新分配權重：%s</div>'
                      % _esc("、".join(failed)))
 
-    # ① ETF 離高點多遠＋自己的低點計畫；② 定期定額的人：永遠照扣（docs/FROZEN_RULES.md）
+    # ① 市場溫度：一眼看完，組成直接列出來，不用點進去
+    parts.append(_temp_card(result))
+
+    # ② ETF 離高點多遠＋自己的低點計畫；定期定額的人永遠照扣（docs/FROZEN_RULES.md）
+    adv = result.get("advice") or {"action": "定額照扣", "why": ""}
+    adv_line = ('<div id="advice" style="margin-top:12px;padding-top:12px;border-top:1px solid rgba(120,140,170,.22);font-size:13.5px;line-height:1.7">'
+                '定期定額的話：<b>%s</b></div>' % _esc(adv.get("action", "")))
     low = result.get("low")
+    parts.append('<div class="section-title">ETF 挑低點</div>')
     if low:
         import me
         parts[0] = parts[0].replace('<meta http-equiv="refresh" content="%d">' % REFRESH_SECONDS, "")  # 元件自己會換新，填到一半不動
-        parts.append(me.low_card(low) + me.block("etf", low))
-    adv = result.get("advice") or {"action": "定額照扣", "why": "", "mult": 1.0}
-    parts.append('<div class="card" id="advice" style="display:block;margin:10px 0 14px">'
-                 '<div style="font-size:12.5px;color:var(--muted)">有在定期定額的話</div>'
-                 '<div style="font-size:18px;font-weight:800;margin:2px 0 4px">%s</div>'
-                 '<div style="font-size:13.5px;line-height:1.7">%s</div></div>'
-                 % (_esc(adv.get("action", "")), _esc(adv.get("why", ""))))
+        parts.append(me.low_card(low, adv_line) + me.block("etf", low))
+    else:
+        parts.append('<div class="card" style="display:block">%s</div>' % adv_line)
 
-    # 本週驗證的說法＋算自己的輸贏
-    cl = result.get("claim")
-    if cl:
+    # ③ 說法驗證：全部列在這裡，點題目在原地展開；本週那題先打開
+    if result.get("claims"):
         import claims_page
-        parts.append('<div class="section-title">本週驗證</div>'
-                     '<a class="card" id="claim" href="claims.html#%s" style="grid-template-columns:1fr;text-decoration:none;color:inherit">'
-                     '<div style="font-size:18px;font-weight:800">%s</div><div style="margin:8px 0">%s</div>'
-                     '<div style="font-size:13.5px;line-height:1.7">%s</div>'
-                     '<div style="margin-top:8px;font-size:13px;font-weight:700;color:var(--accent)">看全部說法 →</div></a>'
-                     % (_esc(cl["id"]), _esc(cl["q"]), claims_page.badge(cl["v"]), _esc(cl["a"])))
-    parts.append('<a class="card" id="mine" href="mine.html" style="grid-template-columns:1fr;text-decoration:none;color:inherit;margin-top:14px">'
-                 '<div style="font-size:18px;font-weight:800">你有沒有贏 0050？</div>'
-                 '<div style="font-size:13.5px;line-height:1.7;margin-top:6px">填你買了什麼、哪天買，馬上算給你看。資料只留在你的裝置。</div>'
-                 '<div style="margin-top:8px;font-size:13px;font-weight:700;color:var(--accent)">開始算 →</div></a>')
-
-    # ③ 市場溫度：首頁只留一行，溫度計和全部指標在 details.html
-    parts.append('<div class="card" id="temp" style="display:block;margin-top:14px"><div class="verdict"><h2>市場溫度 %.1f</h2><p>%s</p>'
-                 '<a href="details.html" style="display:block;min-height:44px;line-height:44px;font-size:13px;font-weight:700;'
-                 'color:var(--accent);text-decoration:none">溫度怎麼算、全部指標 →</a></div></div>'
-                 % (result["composite"], _esc(result["action"])))
+        parts.append('<div class="section-title">這些說法有用嗎</div>'
+                     + claims_page.inline(result["claims"], result.get("claim")))
 
     # Footer
-    parts.append('<div class="foot">個人研究工具，<b>不構成任何投資建議</b>。資料來源列在<a href="details.html">指標細節</a>。</div>')
+    parts.append('<div class="foot">個人研究工具，<b>不構成任何投資建議</b>。<br>'
+                 '<a href="details.html">全部指標與資料來源</a>　<a href="mine.html">你有沒有贏 0050</a></div>')
 
     # Inject data
     dash = {
@@ -604,6 +615,32 @@ def render(result: Dict, indicators: List[Dict], score_history: List, meta: Dict
     return with_pwa("".join(parts))
 
 
+_TALK = [("今天大盤", "今天", None), ("分數會動", "分數為什麼動", None), ("總經那邊：", "總經", None), ("籌碼實況：", "籌碼", None),
+         ("方向怎麼押：", "歷史上同樣的位置", None), ("風口：", "熱門題材", 1), ("翻便宜貨的：", "便宜的", 2), ("法人在掃的：", "法人在買", 3),
+         ("老規矩：", "提醒", None)]
+
+
+def talk_html(mono: List[str], perspectives: List) -> str:
+    """把一段段的話排成「小標＋內文」，股票另外列成表，不擠在句子裡。"""
+    out = []
+    for text in mono:
+        hit = next((t for t in _TALK if text.startswith(t[0])), None)
+        if not hit:                                      # 結尾的免責聲明，頁首已經寫了
+            continue
+        key, title, who = hit
+        if key.endswith("："):
+            text = text[len(key):]
+        rows = ""
+        picks = (perspectives[who].get("picks") if who and len(perspectives) > who else None) or []
+        if picks:
+            text = re.sub(r"盯的名單：.*?。(?=Threads|漲多)", "", text) if who == 1 else re.sub(r"^.*?。(?=便宜是|跟單可以)", "", text)
+            rows = "".join('<div class="pk"><b>%s</b><span>%s</span></div>'
+                           % (_esc("%s %s" % (k["name"], k["code"])),
+                              _esc(re.sub(r"（[^）]*）|[\u3000 ]*殖利率[^・]*", "", k["why"]).replace("🔥", "").replace("站上月線・", ""))) for k in picks)
+        out.append('<div class="tk"><h3>%s</h3>%s<p>%s</p></div>' % (title, rows, _esc(text)))
+    return "".join(out)
+
+
 def render_perspectives_page(perspectives: List, meta: Dict) -> str:
     """獨立的「🗣️ 觀點」分頁：五方立場＋「換你問」問答面板。寫出 output/perspectives.html。
 
@@ -618,16 +655,9 @@ def render_perspectives_page(perspectives: List, meta: Dict) -> str:
     p.append(nav("debate", include_css=True))
     p.append('<div class="wrap">')
     if mono:
-        p.append('<h1>🗣️ 盤後碎念 <span style="font-size:14px;color:var(--muted)">一個人把今天講完</span></h1>')
-        p.append('<div class="sub">資料時間：%s　｜　機器照當日數據生成・口語風格・<b>非投資建議</b></div>'
-                 % _esc(meta.get("generated_at", "")))
-        p.append('<div class="card" style="grid-template-columns:1fr">')
-        icons = ["📊", "🧾", "🌐", "💰", "🔥", "🛒", "🏦", "🧘", "⚠️"]
-        for i, para in enumerate(mono):
-            p.append('<div class="note" style="grid-column:1/3;font-size:15.5px;'
-                     'line-height:1.95;color:var(--text);padding:7px 0%s">%s %s</div>'
-                     % (";border-top:1px solid rgba(255,255,255,.07)" if i else "",
-                        icons[i % len(icons)], _esc(para)))
+        p.append('<h1>觀點</h1>')
+        p.append('<div class="sub">%s 更新・機器照當天數據寫的・<b>非投資建議</b></div>' % _esc(meta.get("generated_at", "")))
+        p.append('<div class="card" style="display:block;padding:12px 20px">%s</div>' % talk_html(mono, perspectives))
         p.append('</div>')
         p.append('</div></body></html>')
         html = with_pwa("".join(p))

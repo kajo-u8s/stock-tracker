@@ -448,6 +448,7 @@ def run(open_browser=False):
     except Exception as e:                         # noqa: BLE001
         log("ETF 低點略過：%s" % str(e)[:120])
     result["claim"] = claims_page.featured(claim_items) if claim_items else None
+    result["claims"] = claim_items
 
     html = dashboard.render(result, indicators, score_history, meta,
                             regime=regime, cycle=cyc, forecast=fc, perspectives=persp)

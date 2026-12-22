@@ -209,7 +209,7 @@ def assess(result: Dict, indicators: List[Dict], regime: Optional[Dict],
                     "滯脹": "又悶又貴的階段，現金流是唯一的朋友。",
                     "復甦": "循環從谷底翻上來，這段其實才是最該貪心的時候。"}.get(
                     phase, "循環位置不上不下，看流動性臉色。")
-        mono.append("總經那邊：%s（%s）。%s" % (phase, pos or "—", cyc_quip))
+        mono.append("總經那邊：%s，%s。%s" % (phase, pos or "—", cyc_quip))
     chips_line = []
     if tx_inst is not None:
         chips_line.append("外資期貨淨部位 {:+,} 口".format(int(tx_inst)))
@@ -226,20 +226,19 @@ def assess(result: Dict, indicators: List[Dict], regime: Optional[Dict],
     if fc_tw:
         h1 = next((h for h in fc_tw["horizons"] if h["label"] == "1個月"), None)
         h3 = next((h for h in fc_tw["horizons"] if h["label"] == "3個月"), None)
-        seg = "台股現在距 200 日均 %+.0f%%（第 %d 十分位）。" % (
-            fc_tw.get("ext", 0) * 100, fc_tw.get("decile", 0))
-        bits = ["%s後平均 %+.1f%%、勝率 %.0f%%" % (lbl, hh["mean"] * 100, hh["win"] * 100)
+        seg = "台股現在離 200 日平均 %+.0f%%。" % (fc_tw.get("ext", 0) * 100)
+        bits = ["%s後平均 %+.1f%%、上漲機率 %.0f%%" % (lbl, hh["mean"] * 100, hh["win"] * 100)
                 for lbl, hh in (("1 個月", h1), ("3 個月", h3)) if hh]
         if bits:
             seg += "歷史上同樣位置：" + "；".join(bits) + "。"
         ref = h3 or h1
         if ref and ref["win"] >= 0.6 and ref["mean"] > 0:
-            lean_txt = "所以我的傾向是偏多——樣本站在多方，別跟歷史對作"
+            lean_txt = "過去漲的次數比較多，但那是平均，不是這次的保證"
         elif ref and (ref["win"] <= 0.4 or ref["mean"] < 0):
-            lean_txt = "所以我的傾向是偏空——同樣位置的歷史結局多半不好看"
+            lean_txt = "過去跌的次數比較多，但那是平均，不是這次的保證"
         else:
-            lean_txt = "老實說是五五波——這種時候裝有觀點才是最危險的"
-        mono.append("方向怎麼押：%s%s。不過預測是拿來被打臉的，部位控制永遠比預測重要。"
+            lean_txt = "漲跌各半，看不出方向"
+        mono.append("方向怎麼押：%s%s。"
                     % (seg, lean_txt))
 
     hot = (picks or {}).get("hot_themes") or []
@@ -258,7 +257,7 @@ def assess(result: Dict, indicators: List[Dict], regime: Optional[Dict],
             n_tp = tp[hot_kw]
             seg += "Threads 上%s的文已經 %s 則在洗版——大家都看到的行情，進場前先想想自己是第幾棒。" % (
                 hot_kw, ("25+" if n_tp >= 25 else n_tp))
-        seg += "要跟可以，部位算好、跌破月線就出，別到時候上來哭。"
+        seg += "漲多的題材，追之前先想想自己是第幾棒。"
         mono.append("風口：" + seg)
     va = (picks or {}).get("value") or []
     ch = (picks or {}).get("chips") or []
@@ -268,8 +267,8 @@ def assess(result: Dict, indicators: List[Dict], regime: Optional[Dict],
     if ch:
         mono.append("法人在掃的：%s。跟單可以，但人家跑的時候不會通知你。"
                     % "、".join("%s %s（%s）" % (k["name"], k["code"], k["why"]) for k in ch))
-    mono.append("老規矩：不歐印、不空手、留銀彈。做不到這三件事的，"
-                "隔壁無腦定期定額 0050 其實就贏過八成的人——包括很多自以為在操作的。")
+    mono.append("老規矩：不歐印、不空手、留銀彈。做不到的話，"
+                "定期定額 0050 就很夠了。")
     mono.append("以上是碎念不是明牌，全部都是機器照數據生的，賠錢不要來找我。非投資建議。")
 
     # 元素 0 = 摘要（頁面目前不渲染辯論；欄位保留給其他模組引用）
