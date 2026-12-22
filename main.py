@@ -462,6 +462,14 @@ def run(open_browser=False):
         log("（略過的來源：%s）" % "、".join(failed))
     log("儀表板：%s" % cfg.OUTPUT_HTML)
 
+    # 題材表與熱度每日存檔：題材沒有歷史可回測，只能從現在起累積（theme_log.py）
+    try:
+        if shared is not None and universe:
+            import theme_log
+            log("題材紀錄：存入 %d 列 → data/theme_history.csv" % theme_log.save_today(shared, universe))
+    except Exception as e:                         # noqa: BLE001 — 記錄失敗不擋主流程
+        log("題材紀錄略過：%s" % str(e)[:160])
+
     # 個股推薦追蹤＋名單邏輯報告＋每檔報告
     try:
         import rec_tracker
@@ -474,7 +482,7 @@ def run(open_browser=False):
             log("推薦追蹤：補填 %d 筆報酬" % updated)
         if recs:
             import rec_report
-            rec_report.render(recs)
+            rec_report.render(recs, shared, universe)
             log("名單報告與個股報告已產生：output/rec_backtest.html、rec_stocks.html")
     except Exception as e:
         log("個股推薦回測略過：%s" % str(e)[:160])

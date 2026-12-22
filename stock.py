@@ -796,45 +796,69 @@ def recommend(env, shared, universe, n=None):
     return picks
 
 
-def theme_heat(shared, universe, top=3):
-    """今日題材熱度：對 config.THEMES 每個題材算成員的平均 20 日動能＋法人合計買超。
+HOT_MOM = 0.02       # 題材成員平均近 4 週漲幅超過這個才算熱
 
-    題材表只負責「命名」；熱度完全由當天資料決定——成員平均漲、法人在買
-    的題材才會被選股引用。成員在池內不足 2 檔的題材不計（單檔不成題材）。
-    回傳 [{"theme","mom","net5","n"}]，依熱度排序取前 top 名（動能 ≤+2% 的不算熱）。
-    """
+
+def month_moves(shared):
+    """{code: 近 4 週漲跌}＋起訖日，全市場同一段日期。結果掛在 shared["moves"] 重用。
+
+    用「日期」找 28 天前（約 20 個交易日）的收盤，不用筆數往回數：電腦沒開的日子
+    price_hist_all.csv 會缺列，用筆數會不知不覺算到更早以前。原始收盤價，未還原除權息。"""
+    if shared.get("moves"):
+        return shared["moves"]
+    px = {}
+    if os.path.exists(_PRICEHIST):
+        with open(_PRICEHIST, encoding="utf-8", newline="") as f:
+            for r in csv.reader(f):
+                if len(r) >= 3:
+                    try:
+                        px.setdefault(r[0], {})[r[1]] = float(r[2])
+                    except ValueError:
+                        pass
+    out = {"start": None, "end": None, "mom": {}}
+    if px:
+        end = max(px)
+        cut = (dt.datetime.strptime(end, "%Y%m%d") - dt.timedelta(days=28)).strftime("%Y%m%d")
+        past = [d for d in px if d <= cut]
+        if past:
+            start = max(past)
+            a, b = px[start], px[end]
+            out = {"start": start, "end": end,
+                   "mom": {c: b[c] / a[c] - 1.0 for c in b if a.get(c)}}
+    shared["moves"] = out
+    return out
+
+
+def theme_stats(shared, universe):
+    """config.THEMES 每個題材今天的狀況（冷熱都列，不過濾）。
+
+    回傳 [{"theme","members","moms","n","mom","net5","_heat"}]；
+    有漲跌資料的成員不足 2 檔時 mom / _heat 為 None（單檔不成題材）。"""
     if not shared or not universe:
         return []
-    stocks = (shared.get("valuation") or {}).get("stocks", {})
     net5 = shared.get("net5") or {}
-    phist = shared.get("pricehist") or {}
+    mv = month_moves(shared)["mom"]
     in_pool = {x["code"] for x in universe}
-
-    def _mom(code):
-        closes = list(phist.get(code) or [])
-        px = (stocks.get(code) or {}).get("close")
-        if px:
-            closes = closes + [px]
-        if len(closes) < 11:
-            return None
-        look = min(20, len(closes) - 1)
-        return closes[-1] / closes[-1 - look] - 1.0
-
     out = []
     for theme, codes in getattr(cfg, "THEMES", {}).items():
         members = [str(c) for c in codes if str(c) in in_pool]
-        moms = [m for m in (_mom(c) for c in members) if m is not None]
-        if len(moms) < 2:
-            continue
-        avg_mom = sum(moms) / len(moms)
+        moms = {c: mv[c] for c in members if c in mv}
         tot_net = sum((net5.get(c, 0) or 0) for c in members)
-        if avg_mom <= 0.02:
-            continue                       # 題材成員平均沒在漲就不算熱
-        heat = avg_mom * 100 + min(tot_net / 1000 / 5000, 6)   # 動能為主、法人買超封頂加分
-        out.append({"theme": theme, "mom": avg_mom, "net5": tot_net,
-                    "n": len(moms), "_heat": heat})
-    out.sort(key=lambda t: -t["_heat"])
-    return out[:top]
+        avg = sum(moms.values()) / len(moms) if len(moms) >= 2 else None
+        # 動能為主、法人買超封頂加分
+        heat = None if avg is None else avg * 100 + min(tot_net / 1000 / 5000, 6)
+        out.append({"theme": theme, "members": members, "moms": moms, "n": len(moms),
+                    "mom": avg, "net5": tot_net, "_heat": heat})
+    return out
+
+
+def theme_heat(shared, universe, top=3):
+    """今日題材熱度：成員平均近 4 週漲幅＋法人合計買超，取前 top 名。
+
+    題材表只負責「命名」；熱度完全由當天資料決定，平均漲幅 ≤ HOT_MOM 的不算熱。"""
+    hot = [t for t in theme_stats(shared, universe) if t["mom"] is not None and t["mom"] > HOT_MOM]
+    hot.sort(key=lambda t: -t["_heat"])
+    return hot[:top]
 
 
 def faction_picks(shared, universe, n=3):
@@ -1335,14 +1359,14 @@ def render_stocks_page(recommendations, watchlist, universe, hot=None):
     sections = ('<a class="card" href="watch.html" style="display:block;padding:12px 18px;margin:14px 0 4px;'
                 'color:inherit;text-decoration:none">🔎 <b>搜尋個股・我的自選</b> →</a>')
     if hot:
-        # 今日風口榜：讓「為什麼是這個題材上榜」攤在陽光下（熱度＝成員平均20日動能＋法人買超）
-        _hs = "｜".join("<b>%s</b> 20日%+.0f%%（%d檔・法人%+.0f千張）"
+        # 今日風口榜：讓「為什麼是這個題材上榜」攤在陽光下（熱度＝成員平均近4週漲幅＋法人買超）
+        _hs = "｜".join("<b>%s</b> 近4週%+.0f%%（%d檔・法人%+.0f千張）"
                         % (_esc(t["theme"]), t["mom"] * 100, t["n"], t["net5"] / 1e6)
                         for t in hot)
         sections += ('<div class="card" style="padding:12px 18px;margin:14px 0 4px;font-size:13.5px">'
                      '🔥 <b>今日風口</b>：%s'
                      '<div class="muted" style="font-size:12px;margin-top:4px">'
-                     '熱度每天實算：題材成員平均 20 日動能＋法人合計買超，平均動能 ≤+2%% 不算熱。'
+                     '熱度每天實算：題材成員平均近 4 週漲幅＋法人合計買超，平均漲幅 ≤+2%% 不算熱。'
                      '沒上榜的題材不是沒在追，是今天不夠熱。</div></div>' % _hs)
     if recommendations:
         sections += _hdr("📈 長線強勢股名單", "離一年高點最近的強勢股・持有 3–6 個月參考・非投資建議")

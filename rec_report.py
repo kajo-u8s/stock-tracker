@@ -14,6 +14,7 @@ import config as cfg
 import rec_tracker
 import sources as src
 import stock
+import theme_log
 
 COST = 0.006          # 台股來回手續費＋交易稅，約略值
 HOLD_NAME = {20: "約 1 個月", 60: "約 3 個月", 120: "約 6 個月", 250: "約 1 年"}
@@ -174,7 +175,32 @@ def risks(r: Dict, f: Dict) -> List[str]:
     return out or ["目前沒有觸發我們檢查的風險條件，不代表沒有風險。"]
 
 
-def stock_html(i: int, n: int, r: Dict, hist: Optional[Dict], fund: Optional[Dict], esc) -> str:
+def theme_html(code: str, q: Optional[Dict], esc) -> str:
+    """題材熱度與同題材／同產業比較；只描述，不影響名單排序。"""
+    if not q or not (q["themes"] or q["industry"]):
+        return "<div>這檔目前沒有足夠的同類股票可以比較。</div>"
+    out = []
+    for t in q["themes"]:
+        out.append("<div><b>%s</b>近期<b>%s</b>：%d 檔平均近 4 週 %s，法人近 5 日合計 %s。%s</div>" % (
+            esc(t["theme"]), t["state"], t["n"], _p(t["mom"]), _lot(t["net5"]),
+            "這檔在同題材排第 %d。" % t["rank"] if t["rank"] else ""))
+        out.append(_table(["同題材", "近 4 週"], [
+            [("<b>%s %s</b>" if c == code else "%s %s") % (esc(c), esc(nm)), _p(v)] for c, nm, v in t["rows"]]))
+    if not q["themes"]:
+        out.append("<div>沒有對應到我們追蹤的具體題材，是因為產業分類符合才進入篩選。</div>")
+    d = q["industry"]
+    if d:
+        out.append("<div>同產業（%s）%d 檔的中位數近 4 週 %s，這檔 %s，排第 %d。</div>" % (
+            esc(d["name"]), d["n"], _p(d["mom"]), _p(d["own"]), d["rank"]))
+    day = lambda s: "%d/%d" % (int(s[4:6]), int(s[6:]))                      # noqa: E731
+    out.append('<div class="muted" style="font-size:12.5px">全市場中位數同期 %s。期間 %s～%s，用原始收盤價計算，沒有還原除權息。'
+               '題材表由人工維護，跟著題材買有沒有用還在記錄驗證，所以不影響名單排序。</div>'
+               % (_p(q["market"]), day(q["start"]), day(q["end"])))
+    return "".join(out)
+
+
+def stock_html(i: int, n: int, r: Dict, hist: Optional[Dict], fund: Optional[Dict], esc,
+               peer: Optional[Dict] = None) -> str:
     f = facts(r, hist, fund)
     ok = lambda b: '<b style="color:#1a9bdf">符合</b>' if b else '<b style="color:#c98a1e">不符</b>'  # noqa: E731
     kl = r.get("kline")
@@ -205,6 +231,7 @@ def stock_html(i: int, n: int, r: Dict, hist: Optional[Dict], fund: Optional[Dic
     if tag:
         st.append("分類：%s。" % esc(tag))
     p.append(h % "目前狀況" + "".join("<div>%s</div>" % x for x in st))
+    p.append(h % "題材與同業比較" + theme_html(r["code"], peer, esc))
     p.append(h % "各項評分" + "".join(
         '<div style="display:flex;justify-content:space-between;gap:10px;border-top:1px solid #e2e9f2;padding:5px 0">'
         '<span>%s<br><span class="muted" style="font-size:12px">%s</span></span><b>%.0f</b></div>'
@@ -221,22 +248,23 @@ def stock_html(i: int, n: int, r: Dict, hist: Optional[Dict], fund: Optional[Dic
     return "".join(p)
 
 
-def stocks_html(recs: List[Dict], fund: Dict, esc) -> str:
+def stocks_html(recs: List[Dict], fund: Dict, esc, peer: Optional[Dict] = None) -> str:
     jump = "".join('<a href="#s%s" style="display:inline-block;padding:6px 12px;margin:0 6px 6px 0;border-radius:999px;'
                    'background:rgba(36,120,200,.10);color:#1d5c9e;text-decoration:none;font-size:13px">%s</a>'
                    % (esc(r["code"]), esc(r["name"])) for r in recs)
     body = "".join(stock_html(i, len(recs), r, (stock._YH_CACHE.get(r["code"]) or (None,))[0],
-                              fund.get(r["code"]), esc) for i, r in enumerate(recs, 1))
+                              fund.get(r["code"]), esc, (peer or {}).get(r["code"])) for i, r in enumerate(recs, 1))
     return ('<h1>名單個股報告</h1><div class="muted">%s・由資料自動產生・非投資建議・'
             '<a href="rec_backtest.html">名單怎麼選、過去準不準</a></div><div style="margin:12px 0 4px">%s</div>%s'
             % (esc(recs[0].get("generated_at", "")) if recs else "", jump, body))
 
 
-def render(recs: List[Dict]) -> None:
+def render(recs: List[Dict], shared: Optional[Dict] = None, universe: Optional[List[Dict]] = None) -> None:
     from dashboard import _esc, nav, with_pwa
+    peer = {r["code"]: theme_log.peers(r["code"], shared, universe) for r in recs} if shared and universe else {}
     track = rec_tracker.track_summary(rec_tracker.load_history())
     pages = {"rec_backtest.html": ("名單怎麼選", logic_html(recs, stock.LAST_FUNNEL, _load(cfg.RANK_REPORT), track, _esc), ""),
-             "rec_stocks.html": ("名單個股報告", stocks_html(recs, _fundamentals(), _esc), stock._KLINE_JS)}
+             "rec_stocks.html": ("名單個股報告", stocks_html(recs, _fundamentals(), _esc, peer), stock._KLINE_JS)}
     for fn, (title, body, js) in pages.items():
         html = stock._page_html(title, nav("stocks", include_css=True), body, js).replace('class="wrap wide"', 'class="wrap"')
         with open(os.path.join(cfg.OUTPUT_DIR, fn), "w", encoding="utf-8") as f:
