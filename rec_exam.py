@@ -64,6 +64,9 @@ def main(folder):
                 stocks.append({"code": c, "ind": ind.get(c, ""), "px": a[i][1], "vol": a[i][2], "mom": a[i][1] / a[i - 20][1] - 1,
                                "net5": s["net"].get(c, 0), "pe": num(pe), "pb": num(pb)})
             pool = [r for r in rec_score.score(stocks) if ret(r["code"], i, h) is not None]
+            if len(pool) < 150:                          # 期末那天的股價還沒收齊（或資料缺一天），整個月不算
+                print("略過", h, d, len(pool), len(stocks))
+                continue
             pick = rec_score.top(pool)
             m = lambda xs: sum(ret(r["code"], i, h) for r in xs) / len(xs)              # noqa: E731, B023
             k = len(pool) // 5
