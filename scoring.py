@@ -142,12 +142,30 @@ def load_raw_history():
     return vals
 
 
+def raw_by_date():
+    """{YYYY-MM-DD: raw 分數}（今日建議要查判斷日當天的分數）。"""
+    import csv
+    try:
+        with open(_cfg.HISTORY_SCORE, encoding="utf-8", newline="") as f:
+            return {r[0]: float(r[1]) for r in csv.reader(f) if len(r) >= 2}
+    except (OSError, ValueError):
+        return {}
+
+
 def percentile_of(raw: float, hist) -> float:
     """raw 在 hist 分佈中的百分位（0-100）。把 raw 自己也算進分母，避免極端 0/100。"""
     v = list(hist) + [raw]
     below = sum(1 for x in v if x < raw)
     eq = sum(1 for x in v if x == raw)
     return (below + 0.5 * eq) / len(v) * 100.0
+
+
+def rank_note(raw: float):
+    """raw 分數在過去紀錄裡的位置 → (百分位, 天數)；紀錄太少回 (None, n)。只用來寫旁註。"""
+    hist = load_raw_history()
+    if len(hist) < getattr(_cfg, "CALIBRATION_MIN_DAYS", 80):
+        return None, len(hist)
+    return round(percentile_of(raw, hist)), len(hist)
 
 
 def calibrate(raw: float):

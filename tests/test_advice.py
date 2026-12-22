@@ -104,13 +104,36 @@ def test_load_adopted_missing_file(tmp_path):
     assert advice.load_adopted(str(p)) == []
 
 
-def test_for_today(tmp_path):
-    yh = {"twii": {"close": [100.0] * 300 + [70.0]}}
-    assert advice.for_today(yh, 30, str(tmp_path / "none.json"))["action"] == "定額照扣"
+def _yh(closes, last="2026-12-22"):
+    """每天一筆、最後一天是 last 的假指數。"""
+    import datetime as dt
+    end = dt.datetime.fromisoformat(last + "T01:00:00+00:00").timestamp()
+    n = len(closes)
+    return {"twii": {"close": closes, "timestamps": [end - 86400 * (n - 1 - i) for i in range(n)]}}
+
+
+def _adopted(tmp_path):
     p = tmp_path / "a.json"
-    p.write_text(json.dumps({"rules": {"deep_dd": {"adopted": True}, "hot_score": {"adopted": False}}}),
-                 encoding="utf-8")
-    a = advice.for_today(yh, 30, str(p))
-    assert a["mult"] == 2.0
-    short = {"twii": {"close": [100.0] * 100}}
-    assert advice.for_today(short, 30, str(p))["mult"] == 1.0
+    ev = {"n_trigger": 6, "n_h1": 6, "n_h2": 0}
+    p.write_text(json.dumps({"rules": {"deep_dd": {"adopted": True, "assets": {"0050.TW": ev}},
+                                       "hot_score": {"adopted": False, "assets": {}}}}), encoding="utf-8")
+    return str(p)
+
+
+def test_live_rule_decides_on_first_trading_day_like_the_backtest(tmp_path):
+    p = _adopted(tmp_path)
+    # 12/1 只跌 16%，月中才跌到 −30%：回測不會觸發，網站也不能觸發
+    mid = [100.0] * 279 + [84.0] * 10 + [70.0] * 12
+    a = advice.for_today(_yh(mid), {}, p)
+    assert a["mult"] == 1.0 and "12/1" in a["why"] and "-16.0%" in a["why"]
+    # 12/1 已跌 30%，月中彈回來：整個月維持同一個判斷
+    early = [100.0] * 279 + [70.0] * 1 + [90.0] * 21
+    b = advice.for_today(_yh(early), {}, p)
+    assert b["mult"] == 2.0 and "後半段一次也沒有" in b["why"]
+
+
+def test_for_today_missing_data(tmp_path):
+    p = _adopted(tmp_path)
+    assert advice.for_today({}, {}, p)["mult"] == 1.0
+    assert advice.for_today(_yh([100.0] * 100), {}, p)["mult"] == 1.0
+    assert advice.for_today(_yh([100.0] * 270 + [70.0] * 31), {}, str(tmp_path / "none.json"))["mult"] == 1.0

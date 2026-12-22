@@ -79,7 +79,7 @@ def logic_html(recs: List[Dict], funnel: Dict, rank: Optional[Dict], track: Dict
         '<ol style="margin:0;padding-left:20px">'
         '<li>從全市場%s上市櫃股票開始。</li>'
         '<li>要有題材分類、股價 %d 元以上、融資餘額 %s 張以上（代表買賣夠熱絡），'
-        '而且外資、投信、自營商近 5 日合計買超%s。</li>'
+        '而且外資、投信近 5 日合計買超%s。</li>'
         '<li>近 20 日漲跌在 %+.0f%% 到 %+.0f%% 之間，年化波動不超過 %.0f%%，避開短線過熱、正在崩跌和太劇烈的%s。</li>'
         '<li>剩下的按「<b>離一年最高收盤價多近</b>」排序，取前 %d 檔。</li></ol>'
         '<div class="muted" style="margin-top:8px">「進場分數」和「今日風口」只供參考，不影響名單，'
@@ -88,9 +88,9 @@ def logic_html(recs: List[Dict], funnel: Dict, rank: Optional[Dict], track: Dict
            "{:,}".format(cfg.STOCK_TOP_MIN_MARGIN), n("pool"), cfg.STOCK_TOP_MIN_MOM20 * 100,
            cfg.STOCK_TOP_MAX_MOM20 * 100, cfg.STOCK_TOP_MAX_VOL * 100, n("ok"), cfg.STOCK_TOP_N)))
     out.append(_card("為什麼看「離高點多近」", (
-        '我們測過短期動能、半年動能、一年動能、低波動和離高點距離。離高點近跟之後表現的關聯最強，'
-        '而且前半段和後半段都成立。其他幾個動能指標方向也對，但弱到分不清是不是運氣。'
-        '不過就算是最強的這個，關聯也不高，只能略微提高機會，不能預測個別股票。')))
+        '我們測過短期動能、半年動能、一年動能、低波動和離高點距離。離高點近的股票，之後表現相對較好，'
+        '而且前半段和後半段都成立。波動度的關聯也差不多明顯，但只挑低波動的股票，大漲時會遠遠落後 0050。幾個動能指標則弱到分不清是不是運氣。'
+        '不過關聯不高，只能略微提高機會，不能預測個別股票。')))
 
     if by:
         rows = [[HOLD_NAME.get(h, "%d 日" % h), _p(r["pick"]), _p(r["bench"]),

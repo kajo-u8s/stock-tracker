@@ -11,7 +11,7 @@ r"""個股版進場分數（台股）。輸入代碼，套用同一套邏輯算�
   py -X utf8 stock.py 2330        # 單一個股，印報告並產生 output/stock-2330.html
   （main.py 會自動把 config.STOCK_WATCHLIST 全部算好＋全市場輕量分，做成 output/stocks.html 個股分頁）
 
-每檔另附『離場訊號』（續抱/警戒/減碼＋停損參考線）：進場看便宜、離場看趨勢轉弱，兩者互補。
+每檔另附『離場訊號』（續抱/警戒/轉弱明顯＋50 日均線參考線；回測只有微弱關聯，不是賣出訊號）：進場看便宜、離場看趨勢轉弱，兩者互補。
 """
 from __future__ import annotations
 
@@ -172,7 +172,7 @@ def _lite_tech(ohlc, hist_closes):
             subs.append(A.piecewise(chgp, [(-6, 30), (-2, 44), (0, 52), (2, 60), (6, 70)]))
             tags.append("%+.1f%%" % chgp)
     closes = list(hist_closes or [])
-    if c is not None:
+    if c is not None and (not closes or closes[-1] != c):   # 收盤快照通常已含今天，別算兩次
         closes = closes + [c]
     if len(closes) >= 11:
         d20 = A.dist_from_ma(closes, min(20, len(closes) - 1))
@@ -303,9 +303,9 @@ def _stock_exit(close, net5=0, margin_chg=None):
     if net5 < 0 and margin_chg is not None and margin_chg > 0:
         score += 10; sig.append("法人賣＋散戶加碼（高檔出貨疑慮）")
     score = int(A.clamp(score, 0, 100))
-    status = "減碼/離場" if score >= 55 else "警戒" if score >= 30 else "續抱"
+    status = "轉弱明顯" if score >= 55 else "警戒" if score >= 30 else "續抱"
     light = "red" if score >= 55 else "amber" if score >= 30 else "green"
-    stop = ("停損/減碼參考線：跌破 50 日均線（約 %.0f）即觸發" % ma50) if ma50 else ""
+    stop = ("參考線：50 日均線約 %.0f，收盤跌破代表趨勢轉弱" % ma50) if ma50 else ""
     if not sig:
         sig = ["趨勢完好，無明顯離場訊號"]
     return {"score": score, "status": status, "light": light, "signals": sig, "stop": stop}
@@ -371,6 +371,7 @@ def _stock_valuation(val, code, median_pb, median_yield):
 def fetch_shared(n_days=None):
     n_days = n_days or cfg.STOCK_INST_DAYS
     net5, got, latest = {}, 0, None
+    otc5, otc_got = {}, 0
     d, walked = dt.date.today(), 0
     while got < n_days and walked < 20:
         if d.weekday() < 5:
@@ -379,6 +380,10 @@ def fetch_shared(n_days=None):
             if t86:
                 for code, row in t86.items():
                     net5[code] = net5.get(code, 0) + (row.get("foreign") or 0) + (row.get("invtrust") or 0)
+                otc = src.tpex_t86(ds)
+                for code, row in otc.items():
+                    otc5[code] = otc5.get(code, 0) + (row.get("foreign") or 0) + (row.get("invtrust") or 0)
+                otc_got += bool(otc)
                 got += 1
                 if latest is None:
                     latest = ds
@@ -392,6 +397,12 @@ def fetch_shared(n_days=None):
         cached = src._cache_load("net5") or {}
         net5 = cached.get("net5", {})
         latest = latest or cached.get("latest")
+    # 上櫃另存一份：少抓任何一天，5 日合計就不可比，寧可用上次完整的
+    if otc5 and otc_got == got:
+        src._cache_save("net5otc", {"net5": otc5, "latest": latest})
+    else:
+        otc5 = (src._cache_load("net5otc") or {}).get("net5", {})
+    net5 = {**otc5, **net5}
     # 融資餘額(MI_MARGN) 與 三大法人(T86) 公布時間不同：收盤後 T86 較快、融資餘額較慢，
     # 用 T86 的最新日去抓融資常抓到「當日尚未公布」的空集合。改為往回找最近有融資資料的交易日。
     margin = None
@@ -400,7 +411,7 @@ def fetch_shared(n_days=None):
         if md.weekday() < 5:
             m = src.twse_margin_all(md.strftime("%Y%m%d"))
             if m:
-                margin = m
+                margin = {**src.tpex_margin_all(md.strftime("%Y%m%d")), **m}
                 break
         md -= dt.timedelta(days=1)
     valuation = src.twse_valuation_all()
@@ -410,7 +421,7 @@ def fetch_shared(n_days=None):
         valuation["stocks"].update(otc["stocks"])
     elif otc and otc.get("stocks") and not valuation:
         valuation = otc
-    industry = src.twse_industry() or {}
+    industry = {**src.tpex_industry(), **(src.twse_industry() or {})}
     twii = src.yahoo_history("^TWII", rng="1y")
     # 全市場當日 OHLC（上市＋上櫃）→ 累積收盤快照 + 供輕量技術分
     dayohlc = src.twse_stock_day_all() or {}
@@ -457,7 +468,7 @@ def _tag_text(industry, themes):
 def compute(code, env=None, shared=None, record=True):
     base = str(code).strip().upper().split(".")[0]
     suffix = str(code).split(".")[1] if "." in str(code) else None
-    cands = (["%s.%s" % (base, suffix)] if suffix else ["%s.TW" % base, "%s.TWO" % base])
+    cands = (["%s.%s" % (base, suffix)] if suffix else src.yahoo_symbols(base))
 
     hist = None
     if not suffix and base in _YH_CACHE:          # recommend() 已抓過就直接用
@@ -576,13 +587,16 @@ def compute_lite(code, env, shared):
     mrow = (shared.get("margin") or {}).get(code) or {}
     margin_prev, margin_today = mrow.get("margin_prev"), mrow.get("margin_today")
 
-    # 籌碼輕量版：以融資變化(自身正規化)為主，法人買賣超的方向做微調
+    ohlc = (shared.get("dayohlc") or {}).get(code)
+    # 籌碼輕量版：以融資變化(自身正規化)為主，法人買賣超做微調；
+    # 買賣超除以當日成交量，大型股和小型股才能比（1.5 天的量＝滿格）
     chips = None
     margin_chg = None
     if margin_prev and margin_prev > 0 and margin_today is not None:
         margin_chg = margin_today / margin_prev - 1
         chips = A.clamp(50 - (margin_chg / 0.05) * 35, 15, 85)
-    inst_adj = max(-12, min(12, (net5 / 1000) / 50 * 12)) if net5 else 0
+    vol = (ohlc or {}).get("vol") or 0
+    inst_adj = A.clamp(net5 / vol / 1.5 * 12, -12, 12) if net5 and vol > 0 else 0
     if chips is None and net5:
         chips = A.clamp(50 + inst_adj * 1.4, 20, 80)
     elif chips is not None:
@@ -590,7 +604,6 @@ def compute_lite(code, env, shared):
     val_s, val_disp = _stock_valuation(val, code, median_pb, median_yield)
 
     # 輕量技術分（今日 K 線 + 收盤位置 + 漲跌 +（累積後）短均線/動能）
-    ohlc = (shared.get("dayohlc") or {}).get(code)
     phist = (shared.get("pricehist") or {}).get(code)
     tech_s, tech_disp = _lite_tech(ohlc, phist)
     # 重大訊息 / 法說會旗標
@@ -621,7 +634,7 @@ def compute_lite(code, env, shared):
     is_otc = market == "otc"
     # 詳細資訊（給搜尋展開用）
     if is_otc and chips is None:
-        cd_parts = ["上櫃股：暫無個股法人/融資資料（櫃買未提供個股級資料）"]
+        cd_parts = ["今天沒有這檔的法人/融資資料"]
     else:
         cd_parts = ["法人近5日 %+.0f 張" % (net5 / 1000)]
         if margin_chg is not None:
@@ -667,12 +680,13 @@ _YH_CACHE = {}
 
 
 def _yahoo_2y(code):
-    """回傳 (hist, 代碼字尾)；先試上市 .TW 再試上櫃 .TWO。"""
+    """回傳 (hist, 代碼字尾)；先試該市場的字尾，沒有再試另一個。"""
     if code in _YH_CACHE:
         return _YH_CACHE[code]
     out = (None, None)
-    for suf in ("TW", "TWO"):
-        h = src.yahoo_history("%s.%s" % (code, suf), rng="2y")
+    for sym in src.yahoo_symbols(code):
+        suf = sym.split(".")[1]
+        h = src.yahoo_history(sym, rng="2y")
         time.sleep(0.15)
         if h and A.clean(h.get("close") or []):
             out = (h, suf)
@@ -881,12 +895,11 @@ def faction_picks(shared, universe, n=3):
     def _mom(code):
         closes = list(phist.get(code) or [])
         px = (stocks.get(code) or {}).get("close")
-        if px:
+        if px and (not closes or closes[-1] != px):
             closes = closes + [px]
-        if len(closes) < 11:
+        m = month_moves(shared)["mom"].get(code)
+        if m is None or len(closes) < 11:
             return None, None
-        look = min(20, len(closes) - 1)
-        m = closes[-1] / closes[-1 - look] - 1.0
         d20 = A.dist_from_ma(closes, min(20, len(closes) - 1))
         return m, d20
 

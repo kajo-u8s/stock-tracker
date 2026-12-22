@@ -170,9 +170,22 @@ PWA_HEAD = ('<link rel="manifest" href="manifest.webmanifest">'
             'navigator.serviceWorker.register("sw.js").catch(function(){})})}</script>')
 
 
+def _stale_js() -> str:
+    """引擎每天都跑；超過 2 天沒重產就在頁面最上面提醒，免得讀者把舊分數當今天的。"""
+    import datetime as _dt
+    built = _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return ('<script id="stalejs">addEventListener("DOMContentLoaded",function(){'
+            'var d=Math.floor((Date.now()-Date.parse("%s"))/864e5);if(d<2)return;'
+            'var e=document.createElement("div");e.id="stale";'
+            'e.style.cssText="margin:10px 0;padding:10px 14px;border-radius:12px;font-size:13.5px;line-height:1.6;'
+            'background:rgba(201,138,30,.14);border:1px solid rgba(201,138,30,.5);color:#7a5310";'
+            'e.textContent="資料已經 "+d+" 天沒有更新，下面的分數和名單是舊的，請不要當成今天的狀況。";'
+            'var w=document.querySelector(".wrap");if(w)w.insertBefore(e,w.firstChild);});</script>' % built)
+
+
 def with_pwa(html: str) -> str:
-    """把 PWA 標籤插進 <head>。"""
-    return html.replace("</head>", PWA_HEAD + "</head>", 1)
+    """把 PWA 標籤與過期提醒插進 <head>。"""
+    return html.replace("</head>", PWA_HEAD + _stale_js() + "</head>", 1)
 
 
 
@@ -294,12 +307,24 @@ def nav(active="", include_css=False):
     return css + GLASS_SVG + '<nav class="tabbar">' + items + '</nav>' + ZOOM_JS
 
 
-def _pillar_weight_txt(p: Dict) -> str:
+def _pillar_weight_txt(p: Dict, total: float = 100) -> str:
+    share = p.get("weight", 0) / total * 100 if total else 0
     if p.get("key") == "chips":
-        return "權重 %d%%（未經長期驗證）" % p["weight"]
+        return "占 %.0f%%（未經長期驗證）" % share
     if not p.get("weight"):
-        return "權重 0（回測無預測力，僅供參考）"
-    return "權重 %d%%" % p["weight"]
+        return "不計分（回測看不出預測力，僅供參考）"
+    return "占 %.0f%%" % share
+
+
+def _score_note(result: Dict) -> str:
+    """分數由哪幾項組成、在過去紀錄裡排哪裡；只陳述數字，不形容。"""
+    ps = [p for p in result.get("pillars", []) if p.get("weight")]
+    tot = sum(p["weight"] for p in ps)
+    txt = "由 %s 加權而成；58 以上偏買方，42 以下偏保守。" % "、".join(
+        "%s %.0f（占 %.0f%%）" % (_esc(p["name"]), p["score"], p["weight"] / tot * 100) for p in ps) if ps else ""
+    if result.get("rank_pct") is not None:
+        txt += "跟過去 %d 天比，高於其中約 %d%% 的日子。" % (result["rank_n"], result["rank_pct"])
+    return txt
 
 
 def _load_json(name: str):
@@ -332,14 +357,21 @@ def _record_section() -> str:
                else '<span style="color:var(--muted)">未採用</span>')
         n = sum(v.get("n_trigger", 0) for v in r["assets"].values()) // max(1, len(r["assets"]))
         out.append('<tr style="border-top:1px solid rgba(127,127,127,.15)"><td style="padding:5px 4px">'
-                   '觸發「%s」時多投 1 倍 %s<br><span style="font-size:11px;color:var(--muted)">%s 期間觸發 %d 個月</span></td>'
-                   % (_esc(r["label"]), tag, _esc(ab.get("period", "")), n)
+                   '觸發「%s」時多投 1 倍 %s<br><span style="font-size:11px;color:var(--muted)">%s 期間觸發 %d 個月%s</span></td>'
+                   % (_esc(r["label"]), tag, _esc(ab.get("period", "")), n, _esc(_half_note(r)))
                    + "".join('<td style="text-align:right">%s</td>' % _pct(r["assets"].get(s, {}).get("irr_rule"))
                              for s, _ in syms) + '</tr>')
     out.append('</tbody></table><div class="note" style="margin-top:8px">規則事先寫死、不調參；'
-               '要在 0050 與 SPY、前後兩半段都不輸無腦定額才採用。照分數高低加減碼的做法回測輸給無腦定額，所以不採用。'
+               '要在 0050 與 SPY、前後兩半段都不輸無腦定額才採用；某半段沒觸發過就等於平手，那一半不算驗證過。照分數高低加減碼的做法回測輸給無腦定額，所以不採用。'
                '過去績效不代表未來。</div></div>')
     return "".join(out)
+
+
+def _half_note(r: Dict) -> str:
+    ev = next(iter(r.get("assets", {}).values()), {})
+    if not ev.get("n_trigger") or ev.get("n_h2") is None:
+        return ""
+    return "（前半 %d、後半 %d）" % (ev["n_h1"], ev["n_h2"])
 
 
 def _pct(v) -> str:
@@ -356,7 +388,7 @@ def render_details(result: Dict, indicators: List[Dict], meta: Dict,
     parts.append('<div class="wrap">')
     parts.append('<h1>指標細節 <span style="font-size:14px;color:var(--muted)">溫度計是怎麼算出來的</span></h1>')
     parts.append('<div class="sub"><a href="index.html">← 回首頁</a>　資料時間：%s　｜　'
-                 '權重 0 的支柱：2026-12 回測對未來 6 個月報酬沒有預測力，只展示不計分</div>'
+                 '各支柱和未來報酬的關聯都還在雜訊範圍內，占比是設計上的選擇，不是證明過有效；不計分的支柱只展示</div>'
                  % _esc(meta.get("generated_at", "")))
     # Pillars
     parts.append('<div class="pillars">')
@@ -366,7 +398,7 @@ def render_details(result: Dict, indicators: List[Dict], meta: Dict,
             '<div class="pn">%s</div>'
             '<div class="ps" style="color:var(--%s)">%.0f</div>'
             '<div class="pw">%s・%d 指標</div></a>'
-            % (_esc(p["key"]), _esc(p["name"]), p["light"], p["score"], _pillar_weight_txt(p), p["n"]))
+            % (_esc(p["key"]), _esc(p["name"]), p["light"], p["score"], _pillar_weight_txt(p, sum(q["weight"] for q in result["pillars"])), p["n"]))
     parts.append('</div>')
 
     # AI 噴發 / 泡沫 情境面板
@@ -544,11 +576,7 @@ def render(result: Dict, indicators: List[Dict], score_history: List, meta: Dict
                      '（量化基準 %.1f）<br>%s</div>'
                      % (_ncol, _nd, result.get("composite_base", result["composite"]),
                         _esc(result.get("news_reason") or "")))
-    if result.get("calibrated"):
-        parts.append('<div style="font-size:12px;color:var(--muted);margin-top:6px">'
-                     '分數＝歷史百分位：比過去 %d 天中 %.0f%% 的日子更樂觀</div>'
-                     % (result.get("calib_n", 0),
-                        result.get("composite_base", result["composite"])))
+    parts.append('<div style="font-size:12px;color:var(--muted);margin-top:6px">%s</div>' % _score_note(result))
     parts.append('<div id="score-hist" class="hist"></div>')
     n_hist = len(score_history) if score_history else 0
     if n_hist >= 2:

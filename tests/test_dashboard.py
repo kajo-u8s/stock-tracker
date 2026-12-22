@@ -49,4 +49,4 @@ def test_details_has_pillars():
     r, i, m = _fake()
     html = dashboard.render_details(r, i, m)
     assert 'id="sec-fear"' in html
-    assert "回測無預測力" in html
+    assert "回測看不出預測力" in html

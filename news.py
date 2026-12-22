@@ -116,7 +116,7 @@ def _tag(title, name2code, valid_codes):
 
 
 def _reaction(code):
-    h = src.yahoo_history(code + ".TW", rng="1mo") or src.yahoo_history(code + ".TWO", rng="1mo")
+    h = next((x for x in (src.yahoo_history(s, rng="1mo") for s in src.yahoo_symbols(code)) if x), None)
     c = A.clean(h["close"]) if h else []
     if len(c) < 6:
         return None

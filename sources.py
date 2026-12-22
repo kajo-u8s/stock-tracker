@@ -455,6 +455,62 @@ _INDUSTRY_NAMES = {
 }
 
 
+def tpex_industry() -> Dict:
+    """上櫃公司產業別（代碼表與上市共用）。{code: 產業名稱}（cache: tpexind）。"""
+    r = _get("https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O")
+    out = {}
+    try:
+        for it in (r.json() if r else []):
+            c, k = str(it.get("SecuritiesCompanyCode") or "").strip(), it.get("SecuritiesIndustryCode")
+            if c and k:
+                out[c] = _INDUSTRY_NAMES.get(k, k)
+    except Exception:
+        out = {}
+    if out:
+        _cache_save("tpexind", out)
+        return out
+    out = _cache_load("tpexind") or {}
+    out.pop("_cached", None)
+    return out
+
+
+_OTC_CODES = None
+
+
+def yahoo_symbols(code: str) -> List[str]:
+    """個股的 Yahoo 代碼，依上市／上櫃排先後。猜錯後綴一次要白等 3 秒多的重試。"""
+    global _OTC_CODES
+    if _OTC_CODES is None:
+        _OTC_CODES = set(_cache_load("tpexdayall") or {}) | set(_cache_load("tpexind") or {})
+    out = ["%s.TW" % code, "%s.TWO" % code]
+    return out[::-1] if str(code) in _OTC_CODES else out
+
+
+def _tpex_table(kind: str, date_yyyymmdd: str) -> List:
+    """櫃買盤後表格的資料列；日期對不上或沒資料回 []（避免把別天的數字當成這天）。"""
+    d8 = date_yyyymmdd
+    r = _get("https://www.tpex.org.tw/www/zh-tw/%sdate=%s/%s/%s&response=json"
+             % (kind, d8[:4], d8[4:6], d8[6:]))
+    try:
+        d = r.json() if r else {}
+        return ((d.get("tables") or [{}])[0].get("data") or []) if str(d.get("date")) == d8 else []
+    except Exception:
+        return []
+
+
+def tpex_t86(date_yyyymmdd: str) -> Dict:
+    """上櫃個股三大法人買賣超，格式同 twse_t86（單位：股）。"""
+    return {str(r[0]).strip(): {"foreign": _num(r[4]), "invtrust": _num(r[13]),
+                                "dealer": _num(r[22]), "total": _num(r[23])}
+            for r in _tpex_table("insti/dailyTrade?type=Daily&sect=EW&", date_yyyymmdd) if len(r) >= 24}
+
+
+def tpex_margin_all(date_yyyymmdd: str) -> Dict:
+    """上櫃個股融資餘額，格式同 twse_margin_all（單位：張）。"""
+    return {str(r[0]).strip(): {"margin_prev": _num(r[2]), "margin_today": _num(r[6])}
+            for r in _tpex_table("margin/balance?", date_yyyymmdd) if len(r) >= 7}
+
+
 def twse_industry() -> Optional[Dict]:
     """上市公司產業別。回傳 {code: 產業名稱}。"""
     r = _get("https://openapi.twse.com.tw/v1/opendata/t187ap03_L")
@@ -669,7 +725,8 @@ def tpex_stock_day_all() -> Dict:
                     continue
                 out[c] = {"open": _f(it.get("Open")), "high": _f(it.get("High")),
                           "low": _f(it.get("Low")), "close": _f(it.get("Close")),
-                          "change": _f(it.get("Change")), "date": _rocdate(it.get("Date"))}
+                          "change": _f(it.get("Change")), "vol": _f(it.get("TradingShares")),
+                          "date": _rocdate(it.get("Date"))}
         except Exception:
             out = {}
     if out:

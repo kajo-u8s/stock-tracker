@@ -189,8 +189,8 @@ def assess(result: Dict, indicators: List[Dict], regime: Optional[Dict],
     # 盤後碎念（單一主講人模式）：把今天全部講完，口語、直白、不掛名。
     mono = []
     pct_txt = ""
-    if result.get("calibrated"):
-        pct_txt = "，比過去 %d 天中 %.0f%% 的日子更樂觀" % (result.get("calib_n", 0), result.get("composite", 50))
+    if result.get("rank_pct") is not None:       # 句型要能被網站 patch_pctl 接手重算
+        pct_txt = "，贏過最近 %d 天中的 %d%%" % (result["rank_n"], result["rank_pct"])
     band_quip = {
         "遍地黃金區": "數據難得這麼齊，該貪的時候不要慫——這種折扣不常有。",
         "機會偏多區": "數據偏買方，可以認真看，但認真看不等於歐印。",

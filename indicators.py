@@ -150,7 +150,9 @@ def _fear_greed(yh) -> Optional[Dict]:
     else:
         label = "極度貪婪"
     detail = "　".join("%s %d" % (k, round(x)) for k, x in comps.items())
-    note = "自建恐懼貪婪指數＝%d（%s）。逆向操作：越恐懼越值得加碼。" % (round(greed), label)
+    note = "自建恐懼貪婪指數＝%d（%s）。%s" % (round(greed), label, (
+        "計分是中間高、兩端低：極度恐懼代表還在亂流，極度貪婪代表太擠，兩種都扣分。" if _trend_style()
+        else "逆向計分：越恐懼分數越高。"))
     return _ind("fear_greed", "恐懼貪婪指數（自建）", "fear",
                 "%d / 100（%s）" % (round(greed), label), score, note,
                 series=None, weight=1.2, detail=detail)

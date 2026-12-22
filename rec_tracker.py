@@ -126,7 +126,7 @@ def _price_after(code: str, start_date: str, n_days: int) -> Optional[float]:
         start = dt.date.fromisoformat(start_date)
     except Exception:
         return None
-    return _ret_after(_series([code + ".TW", code + ".TWO"]), start, n_days)
+    return _ret_after(_series(src.yahoo_symbols(code)), start, n_days)
 
 
 def update_returns() -> int:
@@ -157,7 +157,7 @@ def update_returns() -> int:
         for n in due:
             key, bkey = "ret%d" % n, "bench%d" % n
             if not row.get(key):
-                ret = _ret_after(_series([code + ".TW", code + ".TWO"]), rec_date, n)
+                ret = _ret_after(_series(src.yahoo_symbols(code)), rec_date, n)
                 if ret is not None:
                     row[key] = "%.4f" % ret
                     changed = True

@@ -62,7 +62,8 @@ def evaluate_rule(keys: List[Key], price_map: Dict, trig: Set[Key], simulate: Ca
     h1_rule, h1_dca = pair(keys[:half])
     h2_rule, h2_dca = pair(keys[half:])
     return {"irr_rule": irr_rule, "irr_dca": irr_dca, "h1_rule": h1_rule, "h1_dca": h1_dca,
-            "h2_rule": h2_rule, "h2_dca": h2_dca, "n_trigger": sum(1 for k in keys if k in trig)}
+            "h2_rule": h2_rule, "h2_dca": h2_dca, "n_trigger": sum(1 for k in keys if k in trig),
+            "n_h1": sum(1 for k in keys[:half] if k in trig), "n_h2": sum(1 for k in keys[half:] if k in trig)}
 
 
 def adopt(per_asset: Dict[str, Dict]) -> bool:
@@ -109,14 +110,31 @@ def pillar_verdicts(pillar_hist: Dict[Key, Dict], twii_map: Dict, horizon: int =
     return out
 
 
-def today_advice(dd: Optional[float], score: Optional[float], adopted: List[str]) -> Dict:
+def _evidence(ev: Optional[Dict]) -> str:
+    """把回測證據有多薄講清楚；沒有細節就用保守說法。"""
+    if not ev or not ev.get("n_trigger"):
+        return "證據不厚"
+    t = "回測裡只觸發過 %d 個月" % ev["n_trigger"]
+    if ev.get("n_h2") == 0:
+        t += "，而且都在前半段、後半段一次也沒有"
+    return t + "，證據不厚"
+
+
+def today_advice(dd: Optional[float], score: Optional[float], adopted: List[str],
+                 day=None, evidence: Optional[Dict] = None) -> Dict:
+    """day＝本月判斷日（第一個交易日）；和回測一樣每月只判斷一次，月中不改。"""
+    when = "%d/%d（每月第一個交易日判斷一次）" % (day.month, day.day) if day else ""
     for rule in adopted:
         if rule in RULES and triggered(rule, dd, score):
             return {"action": "定額照扣，有閒錢可以多買一些",
-                    "why": ("觸發「%s」。過去 7 年這個規則在 0050 與 SPY 都小贏無腦定額，但只出現過少數幾次、證據不厚："
-                            "只用閒錢，別借錢、別動生活費。" % RULES[rule]),
+                    "why": ("%s觸發「%s」。這個規則在 0050 與 SPY 的回測都小贏無腦定額，但%s："
+                            "只用閒錢，別借錢、別動生活費。"
+                            % (when, RULES[rule], _evidence((evidence or {}).get(rule)))),
                     "rule": rule, "mult": EXTRA_MULT}
-    return {"action": "定額照扣", "why": DEFAULT_WHY, "rule": None, "mult": 1.0}
+    why = DEFAULT_WHY
+    if day and dd is not None and "deep_dd" in adopted:
+        why += "%s加權距一年高點 %.1f%%，沒有到 %.0f%% 的多買門檻。" % (when, dd * 100, DEEP_DD * 100)
+    return {"action": "定額照扣", "why": why, "rule": None, "mult": 1.0}
 
 
 def load_adopted(path: str) -> List[str]:
@@ -128,8 +146,30 @@ def load_adopted(path: str) -> List[str]:
         return []
 
 
-def for_today(yh: Dict, score: Optional[float], path: str) -> Dict:
-    import analytics as A
-    tw = A.clean(((yh or {}).get("twii") or {}).get("close") or [])
-    dd = (tw[-1] / max(tw[-252:]) - 1.0) if len(tw) >= 252 else None
-    return today_advice(dd, score, load_adopted(path))
+def _load_evidence(path: str) -> Dict[str, Dict]:
+    try:
+        with open(path, encoding="utf-8") as f:
+            return {k: next(iter(v["assets"].values()), {}) for k, v in json.load(f)["rules"].items()}
+    except Exception:                                    # noqa: BLE001
+        return {}
+
+
+def month_first(closes: List[Tuple[object, float]]):
+    """資料裡最近一個月的第一個交易日 → (日期, 距一年高點)；不足 252 筆回 (日期或 None, None)。"""
+    rows = [(d, p) for d, p in closes if p is not None]
+    if not rows:
+        return None, None
+    key = (rows[-1][0].year, rows[-1][0].month)
+    day = next(d for d, _ in rows if (d.year, d.month) == key)
+    return day, dd_by_month(rows, [key]).get(key)
+
+
+def for_today(yh: Dict, scores: Dict[str, float], path: str) -> Dict:
+    """scores＝{日期 YYYY-MM-DD: 原始分數}；取判斷日當天的分數，沒有就不用分數規則。"""
+    import datetime as dt
+    h = (yh or {}).get("twii") or {}
+    closes = [(dt.datetime.fromtimestamp(t, dt.timezone.utc).date(), p)
+              for t, p in zip(h.get("timestamps") or [], h.get("close") or [], strict=False)]
+    day, dd = month_first(closes)
+    score = (scores or {}).get(day.isoformat()) if day else None
+    return today_advice(dd, score, load_adopted(path), day, _load_evidence(path))

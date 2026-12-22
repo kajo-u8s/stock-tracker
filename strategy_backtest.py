@@ -521,7 +521,7 @@ thead th{color:#5f7183;font-weight:600}
     parts.append('<div class="note">⚠️ 重要限制：此回測的「分數」<b>不含籌碼面</b>（法人/融資歷史太短），'
                  '只用恐慌/估值/趨勢/總經；CPI 與景氣信號為月資料有輕微 look-ahead。'
                  '結論高度 regime-dependent：過去十年大多頭環境對逆勢策略先天不利。'
-                 '主動倍數依 raw 分數的 ACTION_BANDS 計算；線上顯示另有「歷史百分位校準」層，'
+                 '主動倍數依 raw 分數的 ACTION_BANDS 計算；線上顯示的分數現在也是同一把尺，'
                  '本回測未重現該層。本頁為邏輯驗證、<b>非投資建議</b>。</div>')
     if validation:
         parts.append(validation)

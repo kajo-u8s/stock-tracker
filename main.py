@@ -271,6 +271,8 @@ def run(open_browser=False):
         log("百分位校準：raw %.1f → %.1f（對照近 %d 日分佈）"
             % (result["composite_raw"], _cal, _caln))
 
+    result["rank_pct"], result["rank_n"] = scoring.rank_note(result["composite_raw"])
+
     # 今日 vs 上一交易日支柱變化 → 分數變動歸因（寫入 data/history_pillars.csv）
     try:
         result["attribution"] = pillar_attribution(result)
@@ -303,7 +305,7 @@ def run(open_browser=False):
     # 今天該怎麼做：預設定額照扣，只有通過回測的規則才偏離（advice.py）
     try:
         import advice
-        result["advice"] = advice.for_today(yh, result["composite"], cfg.ADVICE_BACKTEST)
+        result["advice"] = advice.for_today(yh, scoring.raw_by_date(), cfg.ADVICE_BACKTEST)
     except Exception as e:
         result["advice"] = {"action": "定額照扣", "why": "", "rule": None, "mult": 1.0}
         log("今日建議計算略過：%s" % str(e)[:120])

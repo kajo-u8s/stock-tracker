@@ -30,6 +30,7 @@ import os
 import statistics as S
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 if __name__ == "__main__":
     try:
@@ -61,7 +62,7 @@ def _pool_codes():
     otc = src._cache_load("tpexdayall") or {}
     if not tse and not otc:
         raise SystemExit("找不到 data/cache_stockdayall.json / cache_tpexdayall.json，先跑一次 main.py")
-    industry = src.twse_industry() or {}
+    industry = {**src.tpex_industry(), **(src.twse_industry() or {})}
     out = []
     for codes, suf in ((tse, "TW"), (otc, "TWO")):
         for c in codes:
@@ -79,16 +80,22 @@ def load_universe(refresh=False):
         with open(CACHE, encoding="utf-8") as f:
             return json.load(f)
     codes = _pool_codes()
-    log("抓股票池 Yahoo 5 年歷史：%d 檔（約 %d 分鐘）" % (len(codes), len(codes) * 0.5 // 60 + 1))
-    db = {}
-    for i, (c, suf) in enumerate(codes):
-        h = src.yahoo_history("%s.%s" % (c, suf), rng="5y")
+    log("抓股票池 Yahoo 5 年歷史：%d 檔" % len(codes))
+
+    def _one(item):
+        h = src.yahoo_history("%s.%s" % item, rng="5y")
         time.sleep(0.15)
-        if h:
-            db[c] = {"t": h["timestamps"], "p": h["adjclose"], "c": h["close"],
-                     "v": h["volume"], "m": suf}
-        if i and i % 100 == 0:
-            log("  %d / %d" % (i, len(codes)))
+        return item, h
+
+    db = {}
+    # 只開 4 條線：一檔一檔抓 1,200 多檔要 11 分鐘，會撞到排程 15 分鐘上限；再多容易被限流
+    with ThreadPoolExecutor(4) as ex:
+        for i, ((c, suf), h) in enumerate(ex.map(_one, codes)):
+            if h:
+                db[c] = {"t": h["timestamps"], "p": h["adjclose"], "c": h["close"],
+                         "v": h["volume"], "m": suf}
+            if i and i % 200 == 0:
+                log("  %d / %d" % (i, len(codes)))
     h = src.yahoo_history("0050.TW", rng="5y")
     if not h:
         raise SystemExit("抓不到 0050 歷史")
