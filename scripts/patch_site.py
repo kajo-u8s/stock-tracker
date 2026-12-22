@@ -846,8 +846,9 @@ PAGE_DESC = {
         '進場分數歷史回測：用 0–100 台股進場分數模擬定期定額加減碼策略，'
         '與固定定額比較績效。非投資建議。',
     'rec_backtest.html':
-        '推薦個股回測：每日推薦股的歷史模擬與即時追蹤績效（vs 0050），'
-        '含勝率與超額報酬。非投資建議。',
+        '長線強勢股名單怎麼選、為什麼、過去回測對 0050 的成績與限制，以及上榜後的真實表現。非投資建議。',
+    'rec_stocks.html':
+        '長線強勢股名單每一檔的報告：入選原因、目前狀況、風險，以及什麼情況會掉出名單。非投資建議。',
 }
 
 
@@ -1402,7 +1403,7 @@ TABTHUMB = (
     'if(tabs.length>2)host.insertBefore(a,tabs[2]);else host.appendChild(a);}'
     'var order=["index.html","stocks.html","perspectives.html","news.html"];'
     'function curIdx(){var f=(location.pathname.split("/").pop()||"").toLowerCase();'
-    'return f==="stocks.html"?1:f==="perspectives.html"?2:f==="news.html"?3:0;}'
+    'return f==="stocks.html"||f.indexOf("rec_")===0?1:f==="perspectives.html"?2:f==="news.html"?3:0;}'
     'function start(){'
     'var bar=document.querySelector(".tabbar");if(!bar)return;'
     'mkAction();'
@@ -1739,6 +1740,75 @@ SPANAV_JS = (
     '})();</script>'
 )
 SPANAV_RE = re.compile(r'<script id="spanav">.*?</script>', re.S)
+
+
+# --- 安裝成 App 的按鈕（只在首頁，「今天怎麼做」卡片下面）-------------------
+# 三種情況三種做法：
+#   1) Android／桌機 Chrome、Edge：瀏覽器給 beforeinstallprompt，按鈕直接叫出安裝視窗。
+#   2) iPhone／iPad：Apple 沒有安裝 API，只能展開步驟圖解。
+#   3) Threads、IG、FB、LINE 的內建瀏覽器：裝不了，先教人改用 Safari／Chrome 開。
+# 已經裝好（standalone）、原生殼、按過 ✕、或桌機瀏覽器不支援安裝 → 不顯示。
+# beforeinstallprompt 可能在別的分頁頁面就觸發，之後才 SPA 換到首頁，所以每頁 <head>
+# 都放一支收事件的小腳本，把事件存在 window.__bip。
+INSTALL_HEAD = (
+    '<script id="bip">(function(){if(window.__bipOn)return;window.__bipOn=1;'
+    'addEventListener("beforeinstallprompt",function(e){e.preventDefault();window.__bip=e;'
+    'if(window.__installSync)window.__installSync();});'
+    'addEventListener("appinstalled",function(){window.__bip=null;window.__installed=1;'
+    'if(window.__installSync)window.__installSync();});})();</script>')
+INSTALL_CARD = (
+    '<!--install--><div id="install" hidden style="margin:0 0 14px;padding:12px 14px;border-radius:16px;'
+    'background:rgba(36,120,200,.08);border:1px solid rgba(36,120,200,.28)">'
+    '<div style="display:flex;align-items:center;gap:10px">'
+    '<img src="icon-192.png" alt="" width="36" height="36" style="border-radius:9px;flex:none">'
+    '<div style="flex:1;min-width:0;font-size:13.5px;line-height:1.45"><b>放到手機主畫面</b>'
+    '<br><span style="color:#5b6d80;font-size:12.5px">像 App 一樣一點就開，免費</span></div>'
+    '<button id="installgo" type="button" aria-expanded="false" style="flex:none;min-height:44px;padding:0 16px;'
+    'border:0!important;border-radius:999px;background:#1d5c9e!important;color:#fff!important;'
+    'font-size:14px;font-weight:700;cursor:pointer">安裝</button>'
+    '<button id="installno" type="button" aria-label="不要再顯示" style="flex:none;width:32px;height:44px;'
+    'border:0!important;background:none!important;color:#5b6d80!important;font-size:16px;cursor:pointer">✕</button></div>'
+    '<ol id="installhow" hidden style="margin:12px 0 2px;padding-left:22px;font-size:14px;line-height:1.9"></ol></div>'
+    '<script>(function(){var box=document.getElementById("install");if(!box)return;'
+    'var go=document.getElementById("installgo"),how=document.getElementById("installhow");'
+    'var ua=navigator.userAgent,'
+    'ios=/iPhone|iPad|iPod/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1),'
+    'and=/Android/.test(ua),'
+    'app=/Barcelona|Threads|Instagram|FBAN|FBAV|FB_IAB|Line\\/|MicroMessenger/i.test(ua)||(and&&/; wv\\)/.test(ua));'
+    'function off(){try{return localStorage.getItem("installNo")==="1";}catch(e){return false;}}'
+    'function sync(){if(!document.body.contains(box))return;'
+    'var done=window.__installed||navigator.standalone===true||matchMedia("(display-mode: standalone)").matches'
+    '||document.documentElement.classList.contains("nativeshell");'
+    'box.hidden=!!(done||off()||!(window.__bip||ios||and));}'
+    'window.__installSync=sync;sync();'
+    'var share=\'<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="#1d5c9e" '
+    'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px">'
+    '<path d="M12 15V3M8 7l4-4 4 4M7 11H5v10h14V11h-2"/></svg>\';'
+    'function steps(){'
+    'if(app)return ["點畫面角落的 <b>⋯</b> 或 <b>⋮</b>","選「<b>在"+(ios?"Safari":"瀏覽器")+"中開啟</b>」（各 App 寫法略有不同）",'
+    '"在新開的頁面再按一次「<b>安裝</b>」"];'
+    'if(ios)return ["點瀏覽器的分享 "+share+"（找不到就先點 <b>⋯</b>）","往下找到「<b>加入主畫面</b>」","點右上角「<b>加入</b>」"];'
+    'return ["點瀏覽器右上角 <b>⋮</b>","選「<b>安裝應用程式</b>」或「<b>加到主畫面</b>」","點「<b>安裝</b>」"];}'
+    'go.addEventListener("click",function(){var e=window.__bip;'
+    'if(e){window.__bip=null;e.prompt();if(e.userChoice)e.userChoice.then(sync,sync);return;}'
+    'how.innerHTML=steps().map(function(t){return "<li>"+t+"</li>";}).join("");'
+    'how.hidden=!how.hidden;go.setAttribute("aria-expanded",String(!how.hidden));go.textContent=how.hidden?"安裝":"收起";});'
+    'document.getElementById("installno").addEventListener("click",function(){'
+    'try{localStorage.setItem("installNo","1");}catch(e){}box.hidden=true;});'
+    '})();</script><!--/install-->')
+INSTALL_RE = re.compile(r'<!--install-->.*?<!--/install-->', re.S)
+BIP_RE = re.compile(r'<script id="bip">.*?</script>', re.S)
+INSTALL_ANCHOR = '<div class="section-title">市場溫度計</div>'
+
+
+def patch_install(html, fname):
+    """首頁加「安裝」卡片，有分頁列的頁面 <head> 加收事件腳本。移除舊版再重插（冪等）。"""
+    orig = html
+    if '<nav class="tabbar">' in html and '</head>' in html:   # 每次都重插，順序才穩定
+        html = BIP_RE.sub('', html).replace('</head>', INSTALL_HEAD + '</head>', 1)
+    if fname == 'index.html' and INSTALL_ANCHOR in html and INSTALL_CARD not in html:
+        html = INSTALL_RE.sub('', html).replace(INSTALL_ANCHOR, INSTALL_CARD + INSTALL_ANCHOR, 1)
+    return html, html != orig
 
 
 def patch_spanav(html):
@@ -3101,6 +3171,8 @@ def patch(html, fname):
     changed = changed or eh
 
     # 17) 原生殼模式：?native=1 隱藏網頁分頁列
+    html, ib = patch_install(html, fname)
+    changed = changed or ib
     html, nm = patch_nativemode(html)
     changed = changed or nm
 
@@ -3147,7 +3219,7 @@ def fix_manifest():
 
 # sw.js 預快取清單的正典（存在的檔才列入；來源不明的清單退化一律修回）
 SW_ASSETS = ["index.html", "stocks.html", "watch.html", "perspectives.html", "news.html",
-             "backtest.html", "rec_backtest.html", "threads.html",
+             "backtest.html", "rec_backtest.html", "rec_stocks.html", "threads.html",
              "stock/index.html", "etf/index.html",
              "universe.json", "taifex.json", "manifest.webmanifest",
              "icon-192.png", "icon-512.png", "icon-180.png",

@@ -25,6 +25,8 @@ MAIN_PAGES = [
     ("/", "daily", "1.0"),
     ("/stocks.html", "daily", "0.9"),
     ("/watch.html", "daily", "0.8"),
+    ("/rec_backtest.html", "daily", "0.6"),
+    ("/rec_stocks.html", "daily", "0.6"),
     ("/etf/", "daily", "0.8"),
     ("/backtest.html", "weekly", "0.8"),
     ("/perspectives.html", "daily", "0.7"),
