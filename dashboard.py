@@ -615,29 +615,22 @@ def render(result: Dict, indicators: List[Dict], score_history: List, meta: Dict
     return with_pwa("".join(parts))
 
 
-_TALK = [("今天大盤", "今天", None), ("分數會動", "分數為什麼動", None), ("總經那邊：", "總經", None), ("籌碼實況：", "籌碼", None),
-         ("方向怎麼押：", "歷史上同樣的位置", None), ("風口：", "熱門題材", 1), ("翻便宜貨的：", "便宜的", 2), ("法人在掃的：", "法人在買", 3),
-         ("老規矩：", "提醒", None)]
+_TALK = [("今天大盤", "今天"), ("分數會動", "分數為什麼動"), ("總經那邊：", "總經"), ("籌碼實況：", "籌碼"),
+         ("方向怎麼押：", "歷史上同樣的位置"), ("風口：", "熱門題材"), ("老規矩：", "提醒")]
 
 
-def talk_html(mono: List[str], perspectives: List) -> str:
-    """把一段段的話排成「小標＋內文」，股票另外列成表，不擠在句子裡。"""
+def talk_html(mono: List[str]) -> str:
+    """把一段段的話排成「小標＋內文」。"""
     out = []
     for text in mono:
         hit = next((t for t in _TALK if text.startswith(t[0])), None)
         if not hit:                                      # 結尾的免責聲明，頁首已經寫了
             continue
-        key, title, who = hit
+        key, title = hit
         if key.endswith("："):
             text = text[len(key):]
-        rows = ""
-        picks = (perspectives[who].get("picks") if who and len(perspectives) > who else None) or []
-        if picks:
-            text = re.sub(r"盯的名單：.*?。(?=Threads|漲多)", "", text) if who == 1 else re.sub(r"^.*?。(?=便宜是|跟單可以)", "", text)
-            rows = "".join('<div class="pk"><b>%s</b><span>%s</span></div>'
-                           % (_esc("%s %s" % (k["name"], k["code"])),
-                              _esc(re.sub(r"（[^）]*）|[\u3000 ]*殖利率[^・]*", "", k["why"]).replace("🔥", "").replace("站上月線・", ""))) for k in picks)
-        out.append('<div class="tk"><h3>%s</h3>%s<p>%s</p></div>' % (title, rows, _esc(text)))
+        text = re.sub(r"盯的名單：.*?。(?=Threads|漲多)", "", text)      # 選股都在「個股」頁，這裡不重複
+        out.append('<div class="tk"><h3>%s</h3><p>%s</p></div>' % (title, _esc(text)))
     return "".join(out)
 
 
@@ -657,7 +650,7 @@ def render_perspectives_page(perspectives: List, meta: Dict) -> str:
     if mono:
         p.append('<h1>觀點</h1>')
         p.append('<div class="sub">%s 更新・機器照當天數據寫的・<b>非投資建議</b></div>' % _esc(meta.get("generated_at", "")))
-        p.append('<div class="card" style="display:block;padding:12px 20px">%s</div>' % talk_html(mono, perspectives))
+        p.append('<div class="card" style="display:block;padding:12px 20px">%s</div>' % talk_html(mono))
         p.append('</div>')
         p.append('</div></body></html>')
         html = with_pwa("".join(p))

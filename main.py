@@ -367,9 +367,11 @@ def run(open_browser=False):
                 log("本季名單沒產生：%s" % str(e)[:120])
                 list_log = list_live.load()
             recs = stock.list_details(list_log, shared)
+            picks = stock.recommend(shared)
+            stock.log_picks(picks, shared.get("latest"))
             hot5 = stock.theme_heat(shared, universe, top=5)   # 今日風口榜（頁面顯示用，取前5）
             if sres or universe or recs:
-                stock.render_stocks_page(recs, sres, universe, hot=hot5, listing=list_log[-1] if list_log else None)
+                stock.render_stocks_page(recs, sres, universe, hot=hot5, listing=list_log[-1] if list_log else None, picks=picks)
                 log("個股分頁：名單 %d 檔、可搜尋 %d" % (len(recs), len(universe)))
         except Exception as e:
             import traceback

@@ -39,18 +39,15 @@ for m, i in months.items():
         continue
     net = {}
     for x in days[i - 4:i + 1]:
-        t = None
-        for k in range(3):
-            t = src.twse_t86(x.strftime("%Y%m%d"))
-            time.sleep(2.2 + 4 * k)
-            if t:
-                break
-        if not t:                                            # 少一天，5 日合計就不可比，整個月不要
+        # 不含權證，欄位和 sources.twse_t86 一樣：外資 4、投信 10
+        j = get("https://www.twse.com.tw/rwd/zh/fund/T86?date=%s&selectType=ALLBUT0999&response=json" % x.strftime("%Y%m%d"))
+        if not j:                                            # 少一天，5 日合計就不可比，整個月不要
             net = None
             break
-        for c, r in t.items():
+        for r in j["data"]:
+            c = r[0].strip()
             if len(c) == 4 and c.isdigit():
-                net[c] = net.get(c, 0) + (r["foreign"] or 0) + (r["invtrust"] or 0)
+                net[c] = net.get(c, 0) + (src._num(r[4]) or 0) + (src._num(r[10]) or 0)
     v = get("https://www.twse.com.tw/rwd/zh/afterTrading/BWIBBU_d?date=%s&selectType=ALL&response=json" % d.replace("-", "")) if net else None
     if not v:
         print("缺", d, flush=True)

@@ -57,12 +57,12 @@ def main(folder):
             if i + 1 + h >= len(days):
                 continue
             stocks = []
-            for c, (pe, pb, yld) in s["val"].items():
+            for c, (pe, pb, _) in s["val"].items():
                 a = px.get(c)
                 if not a or not a[i] or not a[i - 20] or c == "0050.TW":
                     continue
                 stocks.append({"code": c, "ind": ind.get(c, ""), "px": a[i][1], "vol": a[i][2], "mom": a[i][1] / a[i - 20][1] - 1,
-                               "net5": s["net"].get(c, 0), "pe": num(pe), "pb": num(pb), "yld": num(yld)})
+                               "net5": s["net"].get(c, 0), "pe": num(pe), "pb": num(pb)})
             pool = [r for r in rec_score.score(stocks) if ret(r["code"], i, h) is not None]
             pick = rec_score.top(pool)
             m = lambda xs: sum(ret(r["code"], i, h) for r in xs) / len(xs)              # noqa: E731, B023

@@ -740,6 +740,63 @@ def _rank_scores(feats):
     return [t / den for t in tot]
 
 
+def recommend(shared):
+    """推薦個股：rec_score 的規則套到今天的資料。回傳前 10 檔（含推薦度和三個分項）。"""
+    import rec_score
+    st, day, net = (shared.get("valuation") or {}).get("stocks", {}), shared.get("dayohlc") or {}, shared.get("net5") or {}
+    mom, ind = month_moves(shared)["mom"], shared.get("industry") or {}
+    rows = [{"code": c, "name": v.get("name") or c, "ind": ind.get(c, ""), "px": (day.get(c) or {}).get("close") or v.get("close"),
+             "vol": (day.get(c) or {}).get("vol"), "mom": mom.get(c), "net5": net.get(c, 0),
+             "pb": v.get("pb"), "pe": v.get("pe")}
+            for c, v in st.items() if len(c) == 4 and c.isdigit() and c[0] != "0"]
+    return rec_score.top(rec_score.score(rows))
+
+
+REC_LOG = os.path.join(cfg.DATA_DIR, "rec_log.json")
+
+
+def log_picks(picks, day):
+    """每個資料日記一次名單，之後才能公開算成績；記過的不改。"""
+    try:
+        with open(REC_LOG, encoding="utf-8") as f:
+            log = json.load(f)
+    except (OSError, ValueError):
+        log = {}
+    if picks and day and day not in log:
+        log[day] = [[r["code"], round(r["rec"])] for r in picks]
+        with open(REC_LOG, "w", encoding="utf-8") as f:
+            json.dump(log, f, ensure_ascii=False)
+    return log
+
+
+def _rec_note() -> str:
+    import claims_page
+    x = claims_page._load(os.path.join(cfg.BASE_DIR, "docs", "rec_exam.json"))
+    base = "推薦度＝趨勢、籌碼、便宜三項的平均，各看贏過成交金額前 200 大的幾 %。便宜看淨值比和本益比，不看殖利率。每天更新，<b>不是叫你買</b>。"
+    if not x:
+        return '<div class="muted" style="line-height:1.7">%s</div>' % base
+    o = x["20"]
+    head = "過去的考試及格。" if o["pass"] else "<b>過去的考試沒有及格</b>，分數高不代表會漲。"
+    return ('<div class="muted" style="line-height:1.7">%s%s</div><details class="how"><summary>推薦度過去準不準</summary><p>'
+            '用 %s 到 %s 考過一次，每月選一次、抱 20 個交易日。前 10 檔扣成本後平均 %+.1f%%，同期 0050 %+.1f%%，200 檔全買 %+.1f%%。'
+            '%d 次裡有 %.0f%% 的次數贏過 0050。</p><p>照推薦度分五組，最高那組平均 %+.1f%%，最低那組 %+.1f%%。</p>'
+            '<p>只考上市股票；已經下市的公司不在資料裡，所以數字會偏好。</p></details>'
+            % (base, head, o["start"], o["end"], o["pick"] * 100, o["b0050"] * 100, o["pool"] * 100, o["months"], o["win0050"] * 100,
+               o["quintile"][0] * 100, o["quintile"][4] * 100))
+
+
+def rec_card(picks, esc):
+    """推薦個股卡：推薦度＋三個分項，檢查在原地展開。"""
+    bar = lambda n, v: ('<div><div class="tn">%s <b>%.0f</b></div><div class="tb"><i style="width:%.0f%%"></i></div></div>' % (n, v, v))   # noqa: E731
+    rows = "".join(
+        '<tr><td><div class="rn"><b>%s</b> <span class="muted">%s・%s</span></div><div class="tm3">%s</div></td><td><span class="rs">%.0f</span></td>'
+        '<td><button type="button" class="mb sm" data-chk="%s" aria-expanded="false" aria-label="檢查%s">檢查</button></td></tr>'
+        % (esc(r["name"]), esc(r["code"]), esc(r["ind"] or "—"), bar("趨勢", r["t"]) + bar("籌碼", r["c"]) + bar("便宜", r["v"]),
+           r["rec"], esc(r["code"]), esc(r["name"])) for r in picks)
+    return ('<div class="section-title">推薦個股</div><div class="card rl">%s'
+            '<table><thead><tr><th>股票</th><th>推薦度</th><th></th></tr></thead><tbody>%s</tbody></table></div>' % (_rec_note(), rows))
+
+
 def list_details(log, shared):
     """凍結名單（list_live）每檔的報告資料，順序照名單。抓不到的那檔略過。"""
     if not log:
@@ -1047,9 +1104,12 @@ body{margin:0;background:#f5f8fb;color:#17293a;font-family:"Segoe UI","Microsoft
 h1{font-size:24px;margin:0 0 2px}.section-title{font-size:15px;font-weight:700;margin:26px 0 12px;padding-left:10px;border-left:3px solid #2478c8}.muted{color:#5f7183;font-size:13.5px}
 .pk{display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding:9px 0;font-size:14.5px;border-bottom:1px solid #e8eef4}.pk span{color:#5f7183;font-size:13px}
 .rl{display:block!important;padding:16px 18px;font-size:14px}.rl table{display:table;width:100%;border-collapse:collapse}.rl a{font-weight:700;text-decoration:none;font-size:15px}
+.rl table td:first-child{width:100%}
 .rl tr:not(.mchk){border-top:1px solid #e8eef4}.rl tr:not(.mchk) td{padding:5px 0}.rl td:nth-child(2){text-align:right;white-space:nowrap}.rl td:nth-child(3){width:68px;text-align:right}
 .up{color:#c23030}.dn{color:#1a7f4b}.two{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:8px}.two span{display:block;font-size:12.5px;color:#5f7183}.two b{font-size:23px;line-height:1.35}
-.how summary{min-height:44px;line-height:44px;color:#1f6bb0;font-weight:700;font-size:13.5px}.how p{margin:0 0 10px;font-size:13.5px;line-height:1.7}
+.rl th{font-size:12px;font-weight:400;color:#5f7183;text-align:left;padding:0 0 4px}.rl th:nth-child(2){text-align:right;white-space:nowrap}.rn{font-size:15px;padding-top:4px}
+.rs{font-size:24px;font-weight:800;color:#1f6bb0}.tm3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:2px 10px 8px 0}.tm3 .tn{font-size:12px;color:#5f7183}.tm3 .tb{height:4px;border-radius:2px;background:#e4ebf2}.tm3 i{display:block;height:4px;border-radius:2px;background:#7fa9d0}
+.old{margin-top:18px}.old>summary{min-height:48px;line-height:48px;color:#1f6bb0;font-weight:700;font-size:14px;padding:0 4px}.how summary{min-height:44px;line-height:44px;color:#1f6bb0;font-weight:700;font-size:13.5px}.how p{margin:0 0 10px;font-size:13.5px;line-height:1.7}
 .cardgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:16px;margin-bottom:8px}
 @media(max-width:560px){.cardgrid{grid-template-columns:1fr}.wrap{padding:20px 14px 60px}}
 .card{background:#ffffff;border:1px solid #dbe4ee;border-radius:16px;padding:18px 22px}
@@ -1295,7 +1355,7 @@ def list_table(recs, listing, esc):
            % (sum(rets) / len(rets) * 100, recs[0]["ret0050"] * 100)) if rets and recs[0]["ret0050"] is not None else ""
     note = "" if listing.get("counted") else "<b>這一季是試排，不算成績</b>，正式紀錄從 2027 年 1 月開始。"
     return ('<div class="card rl">%s<div class="muted" style="line-height:1.7">%s%s</div><details class="how"><summary>怎麼選、過去準不準</summary>%s</details>'
-            '<table><tbody id="reclist">%s</tbody></table></div>' % (avg, note, _verdict_line(), _how_html(listing, esc), rows))
+            '<table><tbody>%s</tbody></table></div>' % (avg, note, _verdict_line(), _how_html(listing, esc), rows))
 
 
 def _exam():
@@ -1339,7 +1399,7 @@ def _watch_html(n, gen, default_wl, nav_html):
     return _page_html("自選", nav_html, body, _SEARCH_JS.replace("__DEFWL__", default_wl))
 
 
-def render_stocks_page(recommendations, watchlist, universe, hot=None, listing=None):
+def render_stocks_page(recommendations, watchlist, universe, hot=None, listing=None, picks=None):
     """產生 output/stocks.html（長線強勢股名單＋回測）與 output/watch.html（搜尋＋自選）。"""
     from dashboard import _esc, nav, with_pwa
     recommendations = recommendations or []
@@ -1363,15 +1423,15 @@ def render_stocks_page(recommendations, watchlist, universe, hot=None, listing=N
                 % "".join('<div class="pk"><b>%s</b><span>%+.0f%%　法人 %+.0f 千張</span></div>'
                           % (_esc(t["theme"]), t["mom"] * 100, t["net5"] / 1e6) for t in hot))
     if recommendations:
-        sections += '<div class="section-title">強勢股觀察名單・%s 季</div>' % _esc(listing["quarter"].replace("Q", " 年第 "))
-        sections += list_table(recommendations, listing, _esc)
+        sections += ('<details class="old"><summary>另一份名單：每季強勢股（%s 季）</summary>%s</details>'
+                     % (_esc(listing["quarter"].replace("Q", " 年第 ")), list_table(recommendations, listing, _esc)))
 
     import me
     sections_top = me.block("stk", {"dd": 0, "peak": ""})     # 個股頁不看大盤的線
     body = ('<h1>個股</h1>'
             '<div class="muted">%s 更新・非投資建議</div>%s%s'
             '%s<div class="muted" style="margin:18px 4px 0"><a href="stock/">熱門台股數據</a></div>'
-            % (_esc(gen), sections_top, sections, heat))
+            % (_esc(gen), '<div id="reclist">' + (rec_card(picks, _esc) if picks else ""), sections_top + heat, sections + "</div>"))
 
     html = _page_html("個股", nav("stocks", include_css=True), body, "").replace(
         '<meta http-equiv="refresh" content="%d">' % getattr(cfg, "STOCKS_REFRESH_SECONDS", 3600), "")   # 填到一半不能被重新整理
