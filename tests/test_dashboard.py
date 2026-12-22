@@ -59,3 +59,14 @@ def test_home_shows_claim_of_the_week_and_mine():
     r["claim"] = {"id": "ma20", "q": "跌破月線就該賣？", "v": "不成立", "a": "照做每年 4.8%。"}
     h = dashboard.render(r, i, [], m)
     assert 'href="claims.html#ma20"' in h and h.index('id="advice"') < h.index("本週驗證") < h.index("<h2>市場溫度")
+
+
+def test_home_is_short_and_thermometer_moved_to_details():
+    r, i, m = _fake()
+    home = dashboard.render(r, i, [], m)
+    for gone in ('id="gauge"', 'id="score-hist"', 'href="perspectives.html" style', "echarts@"):
+        assert gone not in home, gone
+    assert 'href="details.html"' in home and 'class="verdict"' in home      # 網站靠 verdict 認首頁
+    d = dashboard.render_details(r, i, m, score_history=[["2026-12-19", 50], ["2026-12-20", 52]])
+    assert 'id="gauge"' in d and 'id="score-hist"' in d and "echarts@" in d
+    assert "資料來源" in d and '"score_history": [["2026-12-19", 50]' in d

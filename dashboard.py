@@ -43,6 +43,7 @@ html{scroll-behavior:smooth}
 .verdict{display:flex;flex-direction:column;justify-content:center}
 .badge{display:inline-block;padding:4px 12px;border-radius:999px;font-weight:700;font-size:15px;width:fit-content}
 .verdict h2{font-size:30px;margin:6px 0}
+#temp .verdict h2{font-size:18px;margin:0}#temp .verdict p{margin:4px 0 0;font-size:13.5px}
 .verdict p{color:var(--muted);margin:6px 0 14px}
 .mult{font-size:15px}
 .mult b{font-size:26px;color:var(--accent)}
@@ -340,8 +341,54 @@ def _pct(v) -> str:
     return "—" if v is None else "%.1f%%" % (v * 100)
 
 
+def _thermometer(result: Dict, score_history: List) -> List[str]:
+    """溫度計、圖例、組成和走勢（details.html）。"""
+    parts: List[str] = []
+    # Hero
+    band_color = {"很暖區": "green", "偏暖區": "green", "偏冷區": "red", "很冷區": "red"}.get(result["band"], "amber")
+    parts.append('<div class="hero"><div id="gauge"></div><div class="verdict vd">')
+    parts.append('<span class="badge" style="background:var(--%s);color:#ffffff">%s</span>'
+                 % (band_color, _esc(result["band"])))
+    parts.append('<h2>市場溫度 %.1f</h2>' % result["composite"])
+    parts.append('<p>%s</p>' % _esc(result["action"]))
+    if result.get("band_orig") or result.get("band_reason") == "hot":
+        _rlab = {"panic": "恐慌", "hot": "過熱", "weak": "轉弱"}.get(result.get("band_reason"), "")
+        parts.append('<p style="font-size:12px;opacity:.7;margin-top:-4px">低分原因判斷：%s（%s）</p>'
+                     % (_esc(_rlab), _esc(result.get("band_reason_why", ""))))
+    # 0–100 分數圖例（對應儀表板色帶與建議倍數）
+    parts.append('<div class="legend" style="display:flex;flex-wrap:wrap;gap:7px 10px;margin:6px 0 2px">'
+                 + ''.join(
+                     '<span style="white-space:nowrap;font-size:11.5px">'
+                     '<span style="display:inline-block;width:9px;height:9px;border-radius:2px;'
+                     'background:%s;margin-right:3px"></span>%s</span>' % (c, t)
+                     for c, t in [("var(--red)", "0–35 很冷"), ("#f6862a", "35–45 偏冷"),
+                                  ("var(--amber)", "45–58 中性"), ("#7cc24a", "58–70 偏暖"),
+                                  ("var(--green)", "70–100 很暖")])
+                 + '</div>')
+    if result.get("news_delta"):
+        _nd = result["news_delta"]
+        _ncol = "green" if _nd > 0 else "red"
+        parts.append('<div style="font-size:12.5px;color:var(--muted);margin-top:8px">'
+                     '已含<b>消息面微調 <span class="" style="color:var(--%s)">%+.1f</span></b>'
+                     '（量化基準 %.1f）<br>%s</div>'
+                     % (_ncol, _nd, result.get("composite_base", result["composite"]),
+                        _esc(result.get("news_reason") or "")))
+    parts.append('<div style="font-size:12px;color:var(--muted);margin-top:6px">%s</div>' % _score_note(result))
+    parts.append('<div id="score-hist" class="hist"></div>')
+    n_hist = len(score_history) if score_history else 0
+    if n_hist >= 2:
+        parts.append('<div style="font-size:11px;color:var(--muted);margin-top:2px">'
+                     '綜合分數走勢（近 %d 日，含回測；滑過看數值）</div>' % n_hist)
+    else:
+        parts.append('<div style="font-size:11px;color:var(--muted);margin-top:2px">'
+                     '綜合分數走勢將於累積數日後顯示</div>')
+    parts.append('</div></div>')
+    return parts
+
+
 def render_details(result: Dict, indicators: List[Dict], meta: Dict,
-                   regime: Dict = None, cycle: Dict = None, forecast: List = None) -> str:
+                   regime: Dict = None, cycle: Dict = None, forecast: List = None,
+                   score_history: List = None) -> str:
     """details.html：首頁移下來的支柱、AI 泡沫、景氣時鐘、條件式預期與全部指標卡。"""
     from config import REFRESH_SECONDS
     parts: List[str] = [_HEAD.replace("__REFRESH__", str(REFRESH_SECONDS))
@@ -352,6 +399,8 @@ def render_details(result: Dict, indicators: List[Dict], meta: Dict,
     parts.append('<div class="sub"><a href="index.html">← 回首頁</a>　資料時間：%s　｜　'
                  '各支柱和未來報酬的關聯都還在雜訊範圍內，所以三項占比相同，沒有哪一項證明過該多占；不計分的支柱只展示</div>'
                  % _esc(meta.get("generated_at", "")))
+    parts.extend(_thermometer(result, score_history))
+
     # Pillars
     parts.append('<div class="pillars">')
     for p in result["pillars"]:
@@ -467,9 +516,18 @@ def render_details(result: Dict, indicators: List[Dict], meta: Dict,
             parts.append('</div>')
         parts.append('</div>')
 
-    parts.append('<div class="foot">共 %d 項指標・產生時間 %s・不構成任何投資建議</div>'
-                 % (result["n_indicators"], _esc(meta.get("generated_at", ""))))
-    dash = {"composite": result["composite"], "score_history": [],
+    # Footer
+    parts.append('<div class="foot">')
+    parts.append('<div class="legend"><span>🟢 數據偏正面</span><span>🟡 中性</span><span>🔴 數據偏負面</span></div>')
+    parts.append('資料來源：Yahoo Finance、美國勞工統計局(BLS) CPI、美國財政部殖利率曲線、'
+                 '臺灣證交所(TWSE) 三大法人／融資融券／估值／成交量、櫃買中心(TPEX) 三大法人、'
+                 '國家發展委員會 景氣對策信號。<br>')
+    parts.append('本頁為個人研究與決策輔助工具，所有指標與分數僅供參考，<b>不構成任何投資建議</b>，'
+                 '投資前請自行評估風險。<br>')
+    parts.append('共 %d 項指標・產生時間 %s' % (result["n_indicators"], _esc(meta.get("generated_at", ""))))
+    parts.append('</div>')
+
+    dash = {"composite": result["composite"], "score_history": score_history or [],
             "indicators": [{"key": i["key"], "series": i["series"], "light": i["light"]} for i in indicators]}
     parts.append('<script>const DASH=%s;</script>' % json.dumps(dash, ensure_ascii=False))
     parts.append(_TAIL)
@@ -481,6 +539,7 @@ def render(result: Dict, indicators: List[Dict], score_history: List, meta: Dict
            perspectives: List = None) -> str:
     from config import REFRESH_SECONDS
     parts: List[str] = [_HEAD.replace("__REFRESH__", str(REFRESH_SECONDS))]
+    parts[0] = re.sub(r'<script src="[^"]*echarts[^"]*"></script>\n<script>window\.echarts.*?</script>\n', "", parts[0], count=1)   # 首頁沒有圖表
     parts.append(nav("index", include_css=True))
     parts.append('<div class="wrap">')
 
@@ -521,74 +580,14 @@ def render(result: Dict, indicators: List[Dict], score_history: List, meta: Dict
                  '<div style="font-size:13.5px;line-height:1.7;margin-top:6px">填你買了什麼、哪天買，馬上算給你看。資料只留在你的裝置。</div>'
                  '<div style="margin-top:8px;font-size:13px;font-weight:700;color:var(--accent)">開始算 →</div></a>')
 
-    # ② 市場溫度計
-    parts.append('<div class="section-title">市場溫度</div>'
-                 '<div class="note" style="margin:-4px 0 8px">描述市場現在的狀態，不是買賣訊號。</div>')
-    # Hero
-    band_color = {"很暖區": "green", "偏暖區": "green", "偏冷區": "red", "很冷區": "red"}.get(result["band"], "amber")
-    parts.append('<div class="hero"><div id="gauge"></div><div class="verdict">')
-    parts.append('<span class="badge" style="background:var(--%s);color:#ffffff">%s</span>'
-                 % (band_color, _esc(result["band"])))
-    parts.append('<h2>市場溫度 %.1f</h2>' % result["composite"])
-    parts.append('<p>%s</p>' % _esc(result["action"]))
-    if result.get("band_orig") or result.get("band_reason") == "hot":
-        _rlab = {"panic": "恐慌", "hot": "過熱", "weak": "轉弱"}.get(result.get("band_reason"), "")
-        parts.append('<p style="font-size:12px;opacity:.7;margin-top:-4px">低分原因判斷：%s（%s）</p>'
-                     % (_esc(_rlab), _esc(result.get("band_reason_why", ""))))
-    # 0–100 分數圖例（對應儀表板色帶與建議倍數）
-    parts.append('<div class="legend" style="display:flex;flex-wrap:wrap;gap:7px 10px;margin:6px 0 2px">'
-                 + ''.join(
-                     '<span style="white-space:nowrap;font-size:11.5px">'
-                     '<span style="display:inline-block;width:9px;height:9px;border-radius:2px;'
-                     'background:%s;margin-right:3px"></span>%s</span>' % (c, t)
-                     for c, t in [("var(--red)", "0–35 很冷"), ("#f6862a", "35–45 偏冷"),
-                                  ("var(--amber)", "45–58 中性"), ("#7cc24a", "58–70 偏暖"),
-                                  ("var(--green)", "70–100 很暖")])
-                 + '</div>')
-    if result.get("news_delta"):
-        _nd = result["news_delta"]
-        _ncol = "green" if _nd > 0 else "red"
-        parts.append('<div style="font-size:12.5px;color:var(--muted);margin-top:8px">'
-                     '已含<b>消息面微調 <span class="" style="color:var(--%s)">%+.1f</span></b>'
-                     '（量化基準 %.1f）<br>%s</div>'
-                     % (_ncol, _nd, result.get("composite_base", result["composite"]),
-                        _esc(result.get("news_reason") or "")))
-    parts.append('<div style="font-size:12px;color:var(--muted);margin-top:6px">%s</div>' % _score_note(result))
-    parts.append('<div id="score-hist" class="hist"></div>')
-    n_hist = len(score_history) if score_history else 0
-    if n_hist >= 2:
-        parts.append('<div style="font-size:11px;color:var(--muted);margin-top:2px">'
-                     '綜合分數走勢（近 %d 日，含回測；滑過看數值）</div>' % n_hist)
-    else:
-        parts.append('<div style="font-size:11px;color:var(--muted);margin-top:2px">'
-                     '綜合分數走勢將於累積數日後顯示</div>')
-    parts.append('</div></div>')
-
-    # ④ 入口卡
-    first = ""
-    if perspectives and perspectives[0].get("monologue"):
-        first = perspectives[0]["monologue"][0]
-    cards = [("stocks.html", "📈 強勢股觀察名單", "大公司裡離一年高點最近的 20 檔，每季換一次。規則已鎖住，輸贏都公開。"),
-             ("perspectives.html", "🗣️ 盤後碎念", ("「%s」" % first) if first else "機器照當日數據寫的一段話。"),
-             ("details.html", "🔎 全部指標與支柱", "恐慌、總經、籌碼、趨勢、估值 %d 項指標，AI 泡沫、景氣循環。"
-              % result.get("n_indicators", 0))]
-    parts.append('<div class="grid" style="margin-top:14px">')
-    for href, title, desc in cards:
-        parts.append('<a class="card" href="%s" style="grid-template-columns:1fr;text-decoration:none;color:inherit">'
-                     '<div class="name" style="font-size:15px;font-weight:700">%s →</div>'
-                     '<div class="note" style="margin-top:4px">%s</div></a>' % (href, title, _esc(desc)))
-    parts.append('</div>')
+    # ③ 市場溫度：首頁只留一行，溫度計和全部指標在 details.html
+    parts.append('<div class="card" id="temp" style="display:block;margin-top:14px"><div class="verdict"><h2>市場溫度 %.1f</h2><p>%s</p>'
+                 '<a href="details.html" style="display:block;min-height:44px;line-height:44px;font-size:13px;font-weight:700;'
+                 'color:var(--accent);text-decoration:none">溫度怎麼算、全部指標 →</a></div></div>'
+                 % (result["composite"], _esc(result["action"])))
 
     # Footer
-    parts.append('<div class="foot">')
-    parts.append('<div class="legend"><span>🟢 數據偏正面</span><span>🟡 中性</span><span>🔴 數據偏負面</span></div>')
-    parts.append('資料來源：Yahoo Finance、美國勞工統計局(BLS) CPI、美國財政部殖利率曲線、'
-                 '臺灣證交所(TWSE) 三大法人／融資融券／估值／成交量、櫃買中心(TPEX) 三大法人、'
-                 '國家發展委員會 景氣對策信號。<br>')
-    parts.append('本頁為個人研究與決策輔助工具，所有指標與分數僅供參考，<b>不構成任何投資建議</b>，'
-                 '投資前請自行評估風險。<br>')
-    parts.append('共 %d 項指標・產生時間 %s' % (result["n_indicators"], _esc(meta.get("generated_at", ""))))
-    parts.append('</div>')
+    parts.append('<div class="foot">個人研究工具，<b>不構成任何投資建議</b>。資料來源列在<a href="details.html">指標細節</a>。</div>')
 
     # Inject data
     dash = {

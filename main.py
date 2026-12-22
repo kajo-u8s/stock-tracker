@@ -456,7 +456,8 @@ def run(open_browser=False):
     # 指標細節頁（首頁只留「今天怎麼做」，其餘移到這裡）
     try:
         with open(os.path.join(cfg.OUTPUT_DIR, "details.html"), "w", encoding="utf-8") as f:
-            f.write(dashboard.render_details(result, indicators, meta, regime=regime, cycle=cyc, forecast=fc))
+            f.write(dashboard.render_details(result, indicators, meta, regime=regime, cycle=cyc, forecast=fc,
+                                             score_history=score_history))
     except Exception as e:
         log("指標細節頁產生略過：%s" % str(e)[:120])
     # 獨立的「🗣️ 觀點」分頁（三方辯論 + 結論）
