@@ -6,7 +6,9 @@ import patch_site as P
 
 def test_motion_avoids_compositing_triggers():
     js = P.TABTHUMB.split("<script", 1)[1]
-    assert not re.search(r"style\.(transform|filter|willChange|backdropFilter)|translate|scale\(", js)
+    assert not re.search(r"style\.(transform|filter|willChange|backdropFilter)|setProperty\(.(transform|filter|will)", js)
+    # SVG 圖形內部的 transform 屬性只是重畫，不開合成層；只准用在 <g> 上
+    assert js.count("translate(") == js.count('.setAttribute("transform","translate(')
     assert "transform:" not in P.TABTHUMB and "will-change" not in P.TABTHUMB
 
 

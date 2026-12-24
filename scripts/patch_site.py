@@ -1064,7 +1064,7 @@ BAR_STYLE = (
     '.baract svg{position:relative;z-index:1}'
 # 描邊粗細與淡度要跟其他分頁 icon 一致（.ic 是 opacity .8、stroke-width 1.8）。
     # 原本是全不透明加 stroke 2，並排時明顯比鄰居黑一階，一看就不是同一組。
-    '.baract svg{width:calc(32px + 1.6px*var(--p,0));height:calc(32px + 1.6px*var(--p,0));display:block;fill:none;position:relative;z-index:1;'
+    '.baract svg{width:calc(32px + 1.6px*var(--p,0) - 5px*var(--m,0));height:calc(32px + 1.6px*var(--p,0) - 5px*var(--m,0));display:block;fill:none;position:relative;z-index:1;'
     'overflow:visible;'
     'opacity:.8;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;'
     'stroke-linejoin:round}'
@@ -1090,7 +1090,7 @@ BAR_STYLE = (
     '.tabbar a.tab .ic{color:#51606f!important;opacity:.8;transition:color .16s,opacity .18s}'
     # 有膠囊(JS 在)時，選取色只跟著 .hl 走；.on 但沒 .hl 的退回灰
     '.tabbar.hasthumb a.tab.on:not(.hl) .ic{color:#51606f!important;opacity:.8}'
-    '.tabbar a.tab .ic svg{width:calc(32px + 1.6px*var(--p,0));height:calc(32px + 1.6px*var(--p,0));display:block;overflow:visible}'
+    '.tabbar a.tab .ic svg{width:calc(32px + 1.6px*var(--p,0) - 5px*var(--m,0));height:calc(32px + 1.6px*var(--p,0) - 5px*var(--m,0));display:block;overflow:visible}'
     # 按下時整條 bar 微幅放大。幅度量自參考圖（3x 截圖）：bar 寬 +3.3%、
     # 高 +4.3%、圖示墨水 +5%。走版面屬性，不用 transform（會讓毛玻璃失效）。
     # left/bottom 補一半，否則只會往右上長。圖示 32→33.6 把 tab 從 44 撐到
@@ -1127,7 +1127,7 @@ BAR_STYLE = (
     ':root{--bargrp:min(440px,calc(100vw - 42px));'
     '--barbot:max(8px,calc(env(safe-area-inset-bottom,0px) - 12px));'
     '--ease:cubic-bezier(.32,.72,0,1);--press:.22s}'
-    '.tabbar{width:calc(var(--bargrp) + 12px*var(--p,0))!important;'
+    'nav.tabbar{width:calc(var(--bargrp) + 12px*var(--p,0) - 64px*var(--m,0))!important;'
     # 站台自己的 .tabbar 有 gap:5px，四個間隔吃掉 20px，分頁只剩 62 寬
     # （Mindrise 沒有 gap，是 66）。兩邊的膠囊因此一個 88、一個 92——
     # 應該長得一樣的東西不一樣。把 gap 歸零，分頁與膠囊就對齊 Mindrise。
@@ -1141,24 +1141,24 @@ BAR_STYLE = (
     # 留白 8 時是 −1、正好壓在 bar 邊框上，讀起來就是膠囊凸出 bar。13 → +4，
     # 離 bar 外緣 5px，和參考圖量到的 4.3pt 餘裕一致，icon 仍正對膠囊中心。
     # 垂直維持 8：bar 高度 62 不變。與 Mindrise 的 .inner 同一組數字。
-    'padding:calc(8px + .7px*var(--p,0)) 13px!important;'
+    'padding:calc(8px + .7px*var(--p,0) - 2px*var(--m,0)) 13px!important;'
     # 位置：原本是 11px + safe-area。iPhone 的 safe-area-inset-bottom 約 34px，
     # 兩個相加＝離螢幕底部 45px，浮太高。改成從安全區往下收 8px：
     #   iPhone 26px（原 45）／沒有 home indicator 的裝置 8px（原 11）
     # 浮動膠囊列本來就會稍微進到安全區裡（Threads 那種），貼齊安全區邊界反而
     # 會顯得懸空。max() 保底，避免小螢幕貼到見底。與 Mindrise 用同一條規則。
     'bottom:calc(var(--barbot) - 1.5px*var(--p,0))!important;'
-    'left:calc(50% - var(--bargrp)/2 - 6px*var(--p,0) + var(--lean,0px))!important;right:auto!important;'
+    'left:calc(50% - var(--bargrp)/2 - 6px*var(--p,0) + 32px*var(--m,0) + var(--lean,0px))!important;right:auto!important;'
     'transform:none!important;'
     'margin-left:0!important;margin-right:0!important;'
     'view-transition-name:none!important;'
-# bar 的底色要跟膠囊同一種材質。原本 .72 太透，底下的字直接穿出來，膠囊那塊
-    # 卻是糊的——量出來 bar 區的像素變異是膠囊區的 2.5 倍，看起來就像「半透明
-    # 的 bar 上面貼了一塊不透明的白」。提到 .90 之後兩區的遮蔽程度相同（1.0 倍），
-    # 整條讀起來才是同一片玻璃。
+    # 不吃 maxglass 的 url(#lglass)：Chrome 讀不到它的外部貼圖，整串濾鏡連模糊一起失效
+    # （底色很白時看不出來）。這裡用一般模糊；Chromium 再由 .refract 換成真折射。
+    '-webkit-backdrop-filter:blur(14px) saturate(1.8)!important;backdrop-filter:blur(14px) saturate(1.8)!important;'
+# 底色放到 .5～.66：後面的內容要透得出來才像玻璃。靠 maxglass 的模糊保住可讀性。
     # 手指按住的地方亮起來（iOS 的互動玻璃也會）：純背景，不多開圖層
     'background:radial-gradient(circle 100px at var(--tx,50%) 50%,rgba(255,255,255,calc(.9*var(--p,0))),'
-    'rgba(255,255,255,0)),rgba(245,248,251,.90)!important;'
+    'rgba(255,255,255,0)),linear-gradient(180deg,rgba(255,255,255,.58),rgba(240,245,250,.40))!important;'
     'border:1px solid rgba(216,226,236,.9)!important;'
     'box-shadow:'
     '0 10px 30px rgba(30,60,100,.14),'                      # 落影
@@ -1169,6 +1169,11 @@ BAR_STYLE = (
     'inset -3px -4px 10px -7px rgba(255,255,255,.55),'      # 右下微弱反射
     'inset 0 -1.5px 3px -1px rgba(70,95,125,.26)'           # 底緣厚度陰影
     '!important}'
+    'nav.tabbar.refract{-webkit-backdrop-filter:url(#barlens) saturate(1.7)!important;'
+    'backdrop-filter:url(#barlens) saturate(1.7)!important}'
+    # 頂部列同樣的失效，同樣換回一般模糊
+    '.brandbar.brandbar.scrolled,.topglass.topglass{-webkit-backdrop-filter:blur(20px) saturate(1.8)!important;'
+    'backdrop-filter:blur(20px) saturate(1.8)!important}'
     '</style>'
 )
 BAR_STYLE_RE = re.compile(r'<style id="barglass">.*?</style>', re.S)
@@ -1313,6 +1318,15 @@ TABTHUMB = (
     'inset 0 1.5px 1px rgba(255,255,255,.75),'
     'inset 0 -1px 2px -1px rgba(70,95,125,.28),'
     '0 4px 14px -5px rgba(30,60,100,.35)}'
+    # 透鏡：膠囊裡放一份圖示的分身，放大、上色、邊緣分光；原本的圖示在膠囊範圍內被
+    # clip-path 挖掉。兩者拼起來就是「玻璃蓋到哪、哪裡才折射」。全是向量和裁切，不開圖層。
+    '.tabbar .lens{position:absolute;inset:0;overflow:hidden;border-radius:inherit;color:#c98a1e}'
+    '.tabbar .lens svg{position:absolute;display:block;overflow:visible;fill:none;stroke:currentColor;'
+    'stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}'
+    '.tabbar.haslens a.tab .ic,.tabbar.haslens a.tab.on .ic,.tabbar.haslens a.tab.hl .ic'
+    '{color:#51606f!important;opacity:.8}'
+    '.tabbar.haslens .baract,.tabbar.haslens .baract.hl,.tabbar.haslens .baract:hover{color:#51606f!important}'
+    '.tabbar.haslens .baract.hl svg{opacity:.8}'
     '.tabbar .tabcap.grab::before{opacity:0}'
     '.tabbar .tabcap.grab::after{opacity:1}'
     # 曾經在這裡讓膠囊自己吃 #lglass-cap 折射（真的扭曲背後內容）。已移除：
@@ -1375,53 +1389,90 @@ TABTHUMB = (
     'var G=null,over=0,dragging=false,moved=false,settling=false,fx=0,fv=0,ft=0,x0=0,raf=0,last=0,lit=-1;'
     'var still=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;'
     'function sp(v){return{x:v,v:0,t:v};}'
-    'var X=sp(0),W=sp(0),H=sp(0),P=sp(0),L=sp(0),st=0;'
+    'var X=sp(0),W=sp(0),H=sp(0),P=sp(0),L=sp(0),M=sp(0),st=0;'
     'function step(o,k,z,dt,tv){var c=2*z*Math.sqrt(k);o.v+=(k*(o.t-o.x)-c*(o.v-(tv||0)))*dt;o.x+=o.v*dt;}'
     'function idle(o,e){return Math.abs(o.t-o.x)<e&&Math.abs(o.v)<e*20;}'
     # 靜止幾何只量一次；按住時 bar 寬 +12，各站中心用算的（每一格都不必讀版面）
-    'function measure(){bar.style.setProperty("--p",0);bar.style.setProperty("--lean","0px");'
+    'function measure(){bar.style.setProperty("--p",0);bar.style.setProperty("--m",0);bar.style.setProperty("--lean","0px");'
     'var b=bar.getBoundingClientRect(),r0=stops[0].getBoundingClientRect();'
     'if(!r0.width){G=null;return;}'                 # bar 被隱藏（App 外殼）時沒有寬度可量
-    'G={l:b.left,w:r0.width,h:r0.height,y:r0.top-b.top+r0.height/2,c:stops.map(function(e){'
-    'var r=e.getBoundingClientRect();return r.left-b.left+r.width/2;})};}'
-    'function cx(i,p){return G.c[i]+12*p*(i+.5)/stops.length;}'
-    'function near(x,p){var b=0,d=1e9;for(var k=0;k<stops.length;k++){var q=Math.abs(x-cx(k,p));if(q<d){d=q;b=k;}}return b;}'
+    'G={bw:b.width,bh:b.height,l:b.left,w:r0.width,h:r0.height,y:r0.top-b.top+r0.height/2,c:stops.map(function(e){'
+    'var r=e.getBoundingClientRect();return r.left-b.left+r.width/2;})};bend();}'
+    # D：bar 目前比靜止寬多少（按住 +12、捲動縮小 −64）
+    'function D(){return 12*P.x-64*M.x;}function bl(){return G.l-D()/2+L.x;}'
+    'function cx(i){return G.c[i]+D()*(i+.5)/stops.length;}'
+    'function near(x){var b=0,d=1e9;for(var k=0;k<stops.length;k++){var q=Math.abs(x-cx(k));if(q<d){d=q;b=k;}}return b;}'
     'function hl(i){if(i===lit)return;lit=i;for(var k=0;k<stops.length;k++)stops[k].classList.toggle("hl",k===i);}'
     # 靜止 +16 × +8、按住 +38 × +29：沿用原本量好的尺寸
     'function size(big){W.t=G.w+(big?38:16);H.t=G.h+(big?29:8);P.t=big?1:0;}'
-    'function draw(){var p=P.x,w=W.x+22*st,h=H.x-9*st;'
+    'function draw(){var p=P.x,m0=M.x,w=W.x+22*st-64*m0/stops.length,h=H.x-9*st-9*m0;'
+    'bar.style.setProperty("--m",m0.toFixed(4));'
     'bar.style.setProperty("--p",p.toFixed(4));bar.style.setProperty("--lean",L.x.toFixed(2)+"px");'
     'bar.style.setProperty("--tx",X.x.toFixed(1)+"px");'
     'cap.style.setProperty("--g",Math.max(-1,Math.min(1,X.v/1200)).toFixed(3));'
     'cap.style.width=w.toFixed(2)+"px";cap.style.height=h.toFixed(2)+"px";'
-    'cap.style.left=(X.x-w/2).toFixed(2)+"px";cap.style.top=(G.y+1.5*p-h/2).toFixed(2)+"px";'
-    # 膠囊底下的圖示被玻璃放大，越靠中心越大；改 viewBox 不影響版面
-    'for(var k=0;k<stops.length;k++){var u=Math.max(0,1-Math.abs(X.x-cx(k,p))/(G.w*.8)),'
-    'm=24/(1+.16*u*Math.max(0,p)),o=(12-m/2).toFixed(3);'
-    'if(svgs[k])svgs[k].setAttribute("viewBox",o+" "+o+" "+m.toFixed(3)+" "+m.toFixed(3));}'
-    'hl(near(X.x,p));}'
-    'function aim(){if(dragging&&moved){var q=fx-(G.l-6*P.x+L.x),a=cx(0,P.x),z=cx(stops.length-1,P.x),'
+    'cap.style.left=(X.x-w/2).toFixed(2)+"px";cap.style.top=(G.y+1.5*p-4.5*m0-h/2).toFixed(2)+"px";'
+    'if(fi){fi.setAttribute("width",(G.bw+D()).toFixed(1));fi.setAttribute("height",(G.bh+3*p-9*m0).toFixed(1));}'
+    'if(lens)refract(w,h,32+1.6*p-5*m0,Math.max(0,p));'
+    'hl(near(X.x));}'
+    # w,h：膠囊；z：圖示邊長；p：按壓程度（靜止時倍率 1，看起來和原本一樣）
+    'function refract(w,h,z,p){var g=1+.24*p,zz=z*g,r=Math.min(w,h)/2;for(var k=0;k<stops.length;k++){'
+    'var d=cx(k)-X.x,a=lens[k],b=svgs[k];'
+    'if(Math.abs(d)>(w+zz)/2+2){a.style.display="none";b.style.clipPath="";continue;}'
+    'var e=Math.max(-1,Math.min(1,d/(w/2))),q=(e*1.5+(X.v>0?-1:1)*st*.7)*p;'
+    'a.style.display="block";a.style.width=a.style.height=zz.toFixed(2)+"px";'
+    'a.style.left=(w/2+d*g-zz/2).toFixed(2)+"px";a.style.top=((h-zz)/2).toFixed(2)+"px";'
+    # 分光：越靠邊、動得越快，青和琥珀分得越開
+    'a.__c.setAttribute("transform","translate("+q.toFixed(3)+" "+(-.35*p).toFixed(3)+")");'
+    'a.__o.setAttribute("transform","translate("+(-q).toFixed(3)+" "+(.35*p).toFixed(3)+")");'
+    'a.__c.setAttribute("opacity",(.7*p).toFixed(3));a.__o.setAttribute("opacity",(.7*p).toFixed(3));'
+    'var x1=z/2-d-w/2,y1=(z-h)/2,x2=x1+w,y2=y1+h,f=function(v){return v.toFixed(2);};'
+    'b.style.clipPath="path(evenodd,\\"M-20 -20H80V80H-20Z M"+f(x1+r)+" "+f(y1)+"H"+f(x2-r)+"A"+f(r)+" "+f(r)+" 0 0 1 "+f(x2-r)+" "+f(y2)'
+    '+"H"+f(x1+r)+"A"+f(r)+" "+f(r)+" 0 0 1 "+f(x1+r)+" "+f(y1)+"Z\\")";}}'
+    # 真折射（只有 Chromium 的 backdrop-filter 吃 SVG 濾鏡）：現場畫一張位移貼圖，
+    # 中間不動、離邊緣 20px 內越來越彎，背後的內容在玻璃邊緣就會彎進來。
+    'var fi=null,mapKey="";function bend(){if(!navigator.userAgentData)return;var w=Math.round(G.bw),h=Math.round(G.bh),key=w+"x"+h;'
+    'if(key===mapKey)return;mapKey=key;try{var c=document.createElement("canvas");c.width=w;c.height=h;var g=c.getContext("2d"),'
+    'im=g.createImageData(w,h),R=h/2;for(var y=0;y<h;y++)for(var x=0;x<w;x++){var dx=x+.5-Math.max(R,Math.min(w-R,x+.5)),dy=y+.5-R,'
+    'l=Math.sqrt(dx*dx+dy*dy)||1,t=Math.max(0,1-(R-l)/20),k=l>R?0:t*t,i=(y*w+x)*4;im.data[i]=128-dx/l*k*127;'
+    'im.data[i+1]=128-dy/l*k*127;im.data[i+2]=128;im.data[i+3]=255;}g.putImageData(im,0,0);'
+    'if(!fi){var d=document.createElement("div");d.innerHTML=\'<svg width="0" height="0" style="position:absolute;pointer-events:none" aria-hidden="true">'
+    '<filter id="barlens" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feGaussianBlur in="SourceGraphic" stdDeviation="4" result="s"/>'
+    '<feImage x="0" y="0" preserveAspectRatio="none" result="m"/><feDisplacementMap in="s" in2="m" scale="60" xChannelSelector="R" yChannelSelector="G"/></filter></svg>\';'
+    'document.body.appendChild(d.firstChild);fi=document.querySelector("#barlens feImage");}'
+    'fi.setAttribute("href",c.toDataURL());fi.setAttribute("width",w);fi.setAttribute("height",h);bar.classList.add("refract");}'
+    'catch(_){bar.classList.remove("refract");fi=null;}}'
+    'function mkLens(){if(!(window.CSS&&CSS.supports&&CSS.supports("clip-path","path(evenodd,\\"M0 0H1V1Z\\")")))return null;'
+    'var box=document.createElement("span");box.className="lens";box.setAttribute("aria-hidden","true");cap.appendChild(box);'
+    'bar.classList.add("haslens");return svgs.map(function(o){var n=o.cloneNode(false),inner=o.innerHTML;n.removeAttribute("style");'
+    'n.innerHTML="<g stroke=\\"#1fb6dc\\">"+inner+"</g><g stroke=\\"#ff8a3c\\">"+inner+"</g><g>"+inner+"</g>";'
+    'n.__c=n.children[0];n.__o=n.children[1];box.appendChild(n);return n;});}'
+    'function aim(){if(dragging&&moved){var q=fx-bl(),a=cx(0),z=cx(stops.length-1),'
     'd=q<a?q-a:q>z?q-z:0,s=d<0?-1:1,e=1-Math.exp(-Math.abs(d)/90);'
     # 拉過頭：膠囊只多走一點，整條 bar 被帶過去一點（橡皮筋）
-    'X.t=d?(d<0?a:z)+s*10*e:q;L.t=s*9*e;over=near(q,P.x);}'
-    'else{X.t=cx(over,P.x);L.t=0;}}'
+    'X.t=d?(d<0?a:z)+s*10*e:q;L.t=s*9*e;over=near(q);}'
+    'else{X.t=cx(over);L.t=0;}}'
     'function tick(now){raf=0;var dt=Math.min(.034,Math.max(.001,(now-last)/1000));last=now;'
     'if(now-ft>60)fv=0;'
     'var n=Math.ceil(dt*240),h=dt/n,drag=dragging&&moved;for(var i=0;i<n;i++){aim();'
-    'step(X,drag?2600:360,drag?1:.74,h,drag&&!L.t?fv*.72:0);step(W,420,.58,h);step(H,420,.55,h);step(P,460,.62,h);step(L,300,.6,h);'
+    'step(X,drag?2600:360,drag?1:.74,h,drag&&!L.t?fv*.72:0);step(W,420,.58,h);step(H,420,.55,h);step(P,460,.62,h);step(L,300,.6,h);step(M,210,.78,h);'
     'st+=(Math.min(1,Math.abs(X.v)/1300)-st)*Math.min(1,h*26);}'
     # 放開後維持放大滑過去，快到站才縮回：不會在兩顆圖示中間就變形
     'if(settling&&Math.abs(X.t-X.x)<7){settling=false;cap.classList.remove("grab");bar.classList.remove("press");size(false);}'
-    'if(!dragging&&!settling&&idle(X,.05)&&idle(W,.05)&&idle(H,.05)&&idle(P,.004)&&idle(L,.05)&&st<.004){snap();return;}'
+    'if(!dragging&&!settling&&idle(X,.05)&&idle(W,.05)&&idle(H,.05)&&idle(P,.004)&&idle(L,.05)&&idle(M,.003)&&st<.004){snap();return;}'
     'draw();raf=requestAnimationFrame(tick);}'
-    'function snap(){aim();[W,H,P,L].forEach(function(o){o.x=o.t;o.v=0;});aim();X.x=X.t;X.v=0;st=0;draw();}'
+    'function snap(){aim();[W,H,P,L,M].forEach(function(o){o.x=o.t;o.v=0;});aim();X.x=X.t;X.v=0;st=0;draw();}'
     'function go(){if(still){if(settling){settling=false;cap.classList.remove("grab");bar.classList.remove("press");size(false);}snap();return;}'
     'if(!raf){last=performance.now();raf=requestAnimationFrame(tick);}}'
-    'function reset(){if(dragging||settling)return;cancelAnimationFrame(raf);raf=0;measure();if(!G)return;size(false);over=curStop();snap();}'
-    'var svgs=stops.map(function(e){return e.querySelector("svg");});'
+    'function reset(){if(dragging||settling)return;cancelAnimationFrame(raf);raf=0;M.t=0;measure();if(!G)return;size(false);over=curStop();snap();}'
+    'var svgs=stops.map(function(e){return e.querySelector("svg");});var lens=mkLens();'
+    # 往下捲收小、往上捲展開。底部的橡皮筋回彈不算往上捲；手指在 bar 上時不收
+    'var sy=window.scrollY,sa=0;if(!still)addEventListener("scroll",function(){if(!G)return;var y=window.scrollY,d=y-sy;sy=y;'
+    'if(dragging||y+innerHeight>document.documentElement.scrollHeight-4)return;'
+    'sa=sa*d<0?d:sa+d;var t=y<60?0:sa>24?1:sa<-16?0:M.t;if(t!==M.t){M.t=t;go();}},{passive:true});'
     'requestAnimationFrame(reset);'
     'function down(x){if(!G)reset();if(!G)return;dragging=true;moved=false;settling=false;fx=x0=x;fv=0;ft=performance.now();'
-    'over=near(x-(G.l-6*P.x+L.x),P.x);cap.classList.add("grab");bar.classList.add("press");size(true);go();}'
+    'M.t=0;over=near(x-bl());cap.classList.add("grab");bar.classList.add("press");size(true);go();}'
     # 手指一定會抖一兩個 px：超過 4px 才算拖，單純點按膠囊就乖乖停在圖示中心
     'function move(x,e){if(!dragging)return;var t=performance.now(),d=Math.max(4,t-ft);'
     'fv=fv*.5+(x-fx)/d*500;fx=x;ft=t;if(Math.abs(x-x0)>4)moved=true;go();if(e.cancelable)e.preventDefault();}'
@@ -1447,7 +1498,7 @@ TABTHUMB = (
     # 給 SPA 換頁用：內容抽換後（尤其是上一頁／頁內連結那種不是從分頁列發起的），
     # 把膠囊與琥珀高亮重新對到目前網址對應的分頁上。
     # 手指還按著或正在滑向目標時不插手。
-    'window.__tabSync=function(anim){if(dragging||settling)return;if(!G||anim===false){reset();return;}'
+    'window.__tabSync=function(anim){if(dragging||settling)return;if(!G||anim===false){reset();return;}M.t=0;'
     'over=curStop();go();};'
     '}'
     'if(document.readyState!=="loading")start();else addEventListener("DOMContentLoaded",start);'
