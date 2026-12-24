@@ -1064,8 +1064,8 @@ BAR_STYLE = (
     '.baract svg{position:relative;z-index:1}'
 # 描邊粗細與淡度要跟其他分頁 icon 一致（.ic 是 opacity .8、stroke-width 1.8）。
     # 原本是全不透明加 stroke 2，並排時明顯比鄰居黑一階，一看就不是同一組。
-    '.baract svg{width:32px;height:32px;display:block;fill:none;position:relative;z-index:1;'
-    'transition:width var(--press) var(--ease),height var(--press) var(--ease);'
+    '.baract svg{width:calc(32px + 1.6px*var(--p,0));height:calc(32px + 1.6px*var(--p,0));display:block;fill:none;position:relative;z-index:1;'
+    'overflow:visible;'
     'opacity:.8;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;'
     'stroke-linejoin:round}'
     '.baract.press svg{opacity:1}'
@@ -1088,20 +1088,14 @@ BAR_STYLE = (
 # 原本這裡宣告了 transform .18s，但沒有任何規則會設 transform——舊版的殘留。
     # 換成 width/height 的過場，給下面「膠囊底下的圖示縮一階」用。
     '.tabbar a.tab .ic{color:#51606f!important;opacity:.8;transition:color .16s,opacity .18s}'
-    '.tabbar a.tab .ic svg{transition:width var(--press) var(--ease),'
-    'height var(--press) var(--ease)}'
     # 有膠囊(JS 在)時，選取色只跟著 .hl 走；.on 但沒 .hl 的退回灰
     '.tabbar.hasthumb a.tab.on:not(.hl) .ic{color:#51606f!important;opacity:.8}'
-    '.tabbar a.tab .ic svg{width:32px;height:32px;display:block}'
+    '.tabbar a.tab .ic svg{width:calc(32px + 1.6px*var(--p,0));height:calc(32px + 1.6px*var(--p,0));display:block;overflow:visible}'
     # 按下時整條 bar 微幅放大。幅度量自參考圖（3x 截圖）：bar 寬 +3.3%、
     # 高 +4.3%、圖示墨水 +5%。走版面屬性，不用 transform（會讓毛玻璃失效）。
     # left/bottom 補一半，否則只會往右上長。圖示 32→33.6 把 tab 從 44 撐到
     # 45.6，配 8.7 內距：8.7+45.6+8.7+邊框 2 = 65，剛好 +3。與 Mindrise 同。
-    '.tabbar.press{width:calc(var(--bargrp) + 12px)!important;'
-    'left:calc(50% - (var(--bargrp) + 12px) / 2)!important;'
-    'bottom:calc(var(--barbot) - 1.5px)!important;padding:8.7px 13px!important}'
-    '.tabbar.press a.tab .ic svg,.tabbar.press .baract svg'
-    '{width:33.6px!important;height:33.6px!important}'
+    # --p、--lean、--tx 由膠囊腳本的彈簧每一格寫入（見 TABTHUMB）；沒有 JS 就停在靜止值。
     # liquid glass 不變；選中＝線條圖示上色（不再上移 1px：icon 要正對膠囊中心）
     '.tabbar a.tab.on .ic,.tabbar a.tab.hl .ic'
     '{color:#c98a1e!important;opacity:1;filter:none!important}'
@@ -1133,13 +1127,12 @@ BAR_STYLE = (
     ':root{--bargrp:min(440px,calc(100vw - 42px));'
     '--barbot:max(8px,calc(env(safe-area-inset-bottom,0px) - 12px));'
     '--ease:cubic-bezier(.32,.72,0,1);--press:.22s}'
-    '.tabbar{width:var(--bargrp)!important;'
+    '.tabbar{width:calc(var(--bargrp) + 12px*var(--p,0))!important;'
     # 站台自己的 .tabbar 有 gap:5px，四個間隔吃掉 20px，分頁只剩 62 寬
     # （Mindrise 沒有 gap，是 66）。兩邊的膠囊因此一個 88、一個 92——
     # 應該長得一樣的東西不一樣。把 gap 歸零，分頁與膠囊就對齊 Mindrise。
     'gap:0!important;'
-    'transition:width var(--press) var(--ease),left var(--press) var(--ease),'
-    'bottom var(--press) var(--ease),padding var(--press) var(--ease)!important;'
+    'transition:none!important;'
 # 1px 邊框 + 8 + tab 44 + 8 + 1px = 62。Threads 量到 61.3，而且它的圖示只有
     # 22px、上下各留 19.5px——留白比圖示還寬。我們原本 26px 圖示擠在同樣高度
     # 裡，看起來就侷促，侷促讀起來就矮。圖示改 22、tab 內距補到 11（維持 44px
@@ -1148,14 +1141,14 @@ BAR_STYLE = (
     # 留白 8 時是 −1、正好壓在 bar 邊框上，讀起來就是膠囊凸出 bar。13 → +4，
     # 離 bar 外緣 5px，和參考圖量到的 4.3pt 餘裕一致，icon 仍正對膠囊中心。
     # 垂直維持 8：bar 高度 62 不變。與 Mindrise 的 .inner 同一組數字。
-    'padding:8px 13px!important;'
+    'padding:calc(8px + .7px*var(--p,0)) 13px!important;'
     # 位置：原本是 11px + safe-area。iPhone 的 safe-area-inset-bottom 約 34px，
     # 兩個相加＝離螢幕底部 45px，浮太高。改成從安全區往下收 8px：
     #   iPhone 26px（原 45）／沒有 home indicator 的裝置 8px（原 11）
     # 浮動膠囊列本來就會稍微進到安全區裡（Threads 那種），貼齊安全區邊界反而
     # 會顯得懸空。max() 保底，避免小螢幕貼到見底。與 Mindrise 用同一條規則。
-    'bottom:var(--barbot)!important;'
-    'left:calc(50% - var(--bargrp)/2)!important;right:auto!important;'
+    'bottom:calc(var(--barbot) - 1.5px*var(--p,0))!important;'
+    'left:calc(50% - var(--bargrp)/2 - 6px*var(--p,0) + var(--lean,0px))!important;right:auto!important;'
     'transform:none!important;'
     'margin-left:0!important;margin-right:0!important;'
     'view-transition-name:none!important;'
@@ -1163,7 +1156,9 @@ BAR_STYLE = (
     # 卻是糊的——量出來 bar 區的像素變異是膠囊區的 2.5 倍，看起來就像「半透明
     # 的 bar 上面貼了一塊不透明的白」。提到 .90 之後兩區的遮蔽程度相同（1.0 倍），
     # 整條讀起來才是同一片玻璃。
-    'background:rgba(245,248,251,.90)!important;'
+    # 手指按住的地方亮起來（iOS 的互動玻璃也會）：純背景，不多開圖層
+    'background:radial-gradient(circle 100px at var(--tx,50%) 50%,rgba(255,255,255,calc(.9*var(--p,0))),'
+    'rgba(255,255,255,0)),rgba(245,248,251,.90)!important;'
     'border:1px solid rgba(216,226,236,.9)!important;'
     'box-shadow:'
     '0 10px 30px rgba(30,60,100,.14),'                      # 落影
@@ -1275,11 +1270,8 @@ TABTHUMB = (
     '.tabbar .tabcap{position:absolute;z-index:0;top:6px;left:6px;pointer-events:none;'
     'margin:-1px 0 0 -1px;'
     'border-radius:999px;'
-    # 速度對齊 iOS 原生（約 .35s，Apple 慣用的 cubic-bezier(.32,.72,0,1)）：這段動畫在點擊時只播得到前半段就被 pointerup
-    # 打斷，太快的話根本看不出膠囊有「滑」過去。放大也一起放慢到 .24s。
-    # 與 Mindrise 的 .lens 用同一組數值。
-    'transition:left .35s var(--ease),top var(--press) var(--ease),'
-    'width var(--press) var(--ease),height var(--press) var(--ease)}'
+    # 位置與大小由腳本的彈簧逐格寫入，這裡不放 transition（兩邊會打架）。
+    '}'
     # 靜止外觀與拖曳外觀各自一層，用 opacity 交叉淡入，而不是換 background。
     # CSS 不能在 linear-gradient 和 radial-gradient 之間內插（box-shadow 清單長度
     # 不同也一樣），直接切 background 的話外觀會在第一格就硬跳完、尺寸卻還要
@@ -1309,7 +1301,9 @@ TABTHUMB = (
     # iOS 上整條 bar 的 backdrop-filter 就沒了。box-shadow 純繪製，自己跟著圓角走。
     # 清晰的白邊排最前面（先列的畫在上層），分光壓在它底下。
     '.tabbar .tabcap::after{opacity:0;'
-    'background:radial-gradient(closest-side,rgba(255,255,255,0) 58%,'
+    # 亮點往移動的反方向流（--g：-1～1，跟速度走）
+    'background:radial-gradient(34% 42% at calc(50% - 34%*var(--g,0)) 9%,rgba(255,255,255,.95),rgba(255,255,255,0)),'
+    'radial-gradient(closest-side,rgba(255,255,255,0) 58%,'
     'rgba(120,140,165,.10) 84%,rgba(120,140,165,.24) 100%);'
     'box-shadow:inset 0 0 0 1px rgba(255,255,255,.9),'
     'inset 0 2px 2.5px -1px rgba(46,190,225,.55),'
@@ -1321,13 +1315,6 @@ TABTHUMB = (
     '0 4px 14px -5px rgba(30,60,100,.35)}'
     '.tabbar .tabcap.grab::before{opacity:0}'
     '.tabbar .tabcap.grab::after{opacity:1}'
-    # 手指真的在拖的時候要即時跟手，但「只」關掉 left。transition 是簡寫，
-    # 寫 transition:none 會把 width/height/top 一起關掉——於是「按下就馬上拖」
-    # 時膠囊會在一格之內從 80 硬跳到 102（Mindrise 逐格量到 Δ22），而手指按在
-    # 螢幕上幾乎一定有一兩個 px 的位移，等於幾乎每次點按都在 pop。
-    # 兩層外觀的交叉淡入本來就要留著，不然按下後馬上滑動外觀會瞬間硬跳。
-    '.tabbar .tabcap.drag{transition:left 0s,top var(--press) var(--ease),'
-    'width var(--press) var(--ease),height var(--press) var(--ease)}'
     # 曾經在這裡讓膠囊自己吃 #lglass-cap 折射（真的扭曲背後內容）。已移除：
     # 淺色主題下那顆濾鏡不是折射背景，而是把 glassmap 這張法線貼圖本身畫出來
     # ——拖曳中的膠囊變成一坨帶斜向漸層的不透明灰。桌機、手機寬度都重現得到。
@@ -1382,116 +1369,86 @@ TABTHUMB = (
     'return stopIdx(curIdx());}'
     'bar.classList.add("hasthumb");'
     'var cap=document.createElement("span");cap.className="tabcap";bar.insertBefore(cap,bar.firstChild);'
-    'var cur=curStop(),over=0,dragging=false;'
-# 膠囊要跟著 bar 一起長。bar 這幾輪從 58 長到 62，膠囊卻一直跟著 tab 停在 44，
-    # 比例從 76% 掉到 71%，看起來就縮水了。靜止改成比 tab 高 4px（48，佔 bar
-    # 77%，貼回最初的 76%），上下各外擴 2px 保持置中。
-    'var restG=null;'
-    'var restS=null;'
-    'function measureRest(){if(bar.classList.contains("press"))return;'
-    'var br=bar.getBoundingClientRect();restG=[];restS=null;'
-    'for(var k=0;k<stops.length;k++){var r=stops[k].getBoundingClientRect();'
-    'restG.push({w:r.width,h:r.height,t:r.top-br.top,l:r.left-br.left});}'
-    'var s0=stops[0].getBoundingClientRect();'
-    'restS={w:s0.width,h:s0.height,t:s0.top-br.top};}'
-    'function place(i,anim){cap.classList.toggle("drag",!anim);'
-    'var g=restG&&restG[i];'
-    'if(!g){var br=bar.getBoundingClientRect(),r=stops[i].getBoundingClientRect();'
-    'g={w:r.width,h:r.height,t:r.top-br.top,l:r.left-br.left};}'
-    # 靜止膠囊要比分頁本身寬。分頁寬 66、膠囊高 52，長寬比只有 1.27——讀起來
-    # 是圓角方塊而不是膠囊。加寬 16 到 80（比例 1.54）。參考圖那顆是 84.3 x 51.5、
-    # 比例 1.64，這裡刻意比它窄一點。膠囊左緣落在「水平留白 − 8」＝ +5，
-    # 離 bar 外緣 6px。與 Mindrise 的 REST_GROW 同一個數字。
-    # 與 Mindrise 的 REST_GROW 同一個數字。按下後的寬度不受這裡影響：
-    # 那條走 grow()/follow() 的「分頁寬 + 26」，仍是 92。
-    'var rw=g.w+16;'
-    'cap.style.width=rw+"px";cap.style.height=(g.h+8)+"px";'
-    'cap.style.top=(g.t-4)+"px";'
-    'cap.style.left=(g.l+g.w/2-rw/2)+"px";}'
-    'function nearest(x){var best=0,bd=1e9;for(var k=0;k<stops.length;k++){'
-    'var r=stops[k].getBoundingClientRect(),c=r.left+r.width/2,d=Math.abs(x-c);'
-    'if(d<bd){bd=d;best=k;}}return best;}'
-    # 高亮跟著膠囊走：膠囊滑到誰身上，誰的圖示就變琥珀色（原本那顆同時退回灰）
-    'function hl(i){for(var k=0;k<stops.length;k++)stops[k].classList.toggle("hl",k===i);}'
-    'function follow(x){var br=bar.getBoundingClientRect();'
-    'var g=restS||{w:stops[0].offsetWidth,h:stops[0].offsetHeight,t:9};'
-    'var w=g.w+38;'
-    'cap.style.width=w+"px";cap.style.height=(g.h+29)+"px";'
-    'cap.style.top=(g.t-13)+"px";'
-    # 夾限用「膠囊中心」對齊頭尾分頁中心：放大後的膠囊會微微超出 bar 兩端，
-    # 但拖到底時正好以第一顆／最後一顆 icon 為中心（夾膠囊邊緣會偏向內側）
-    'var r1=stops[0].getBoundingClientRect(),rN=stops[stops.length-1].getBoundingClientRect();'
-    'var loC=r1.left+r1.width/2-br.left,hiC=rN.left+rN.width/2-br.left;'
-    'var cx=Math.max(loC,Math.min(hiC,x-br.left));var L=cx-w/2;'
-    'cap.classList.add("drag");cap.style.left=L+"px";'
-    'var o=nearest(x);if(o!==over){over=o;hl(o);}}'
-    'requestAnimationFrame(function(){measureRest();place(cur,false);hl(cur);});'
-    # 按下就放大：把 follow() 的放大尺寸也套在 pointerdown 當下，膠囊以按到的
-    # 那顆分頁為中心撐開。原本按下只換成 .grab（變透明），放大是移動時才由
-    # follow() 做的——真實觸控因為手指一定有幾 px 位移所以看起來像有放大，
-    # 但純粹的點擊沒有。移除 .drag 讓這一下走過場動畫（follow 之後會加回去）。
-    # 回傳目標 left：up() 要用它算位移。不能在設完 style.left 之後讀 offsetLeft
-    # ——過場還沒開始跑，讀到的是動畫前的舊值，位移會算成 0、收尾就提早了。
-    # 按下的放大量 40：量參考圖那顆按下的膠囊是 104.3 x 64.7pt，分頁寬 64 → 104。
-    # 高度 44+30 = 74，top 偏移 −15：分頁頂端在 bar 座標 9，9−15 = −6，上下各凸出
-    # bar 6px，跟橫向停在頭尾時的 6px 一致——按下的膠囊要均勻地鼓出 bar，不然
-    # 看起來是被壓扁的橢圓。這比參考圖那顆的 64.7 高，是刻意的：凸出對稱優先。
-    # 停在頭尾時會凸出 bar 約 6px——
-    # 按下狀態本來就允許超出 bar，所以不夾邊緣；靜止那顆才要留 4px 餘裕。
-    # 與 Mindrise 的 STRETCH 同一個數字。
-    'function grow(i){var br=bar.getBoundingClientRect(),r=stops[i].getBoundingClientRect();'
-    'var g=restS||{w:r.width,h:r.height,t:9};'
-    'var w=g.w+38;'
-    'cap.style.width=w+"px";cap.style.height=(g.h+29)+"px";'
-    'cap.style.top=(g.t-13)+"px";'
-    'var L=r.left+r.width/2-br.left-w/2;cap.style.left=L+"px";return L;}'
-    'function down(x,e){dragging=true;over=nearest(x);cap.classList.add("grab");'
-    'bar.classList.add("press");'
-    'cap.classList.remove("drag");grow(over);hl(over);}'
-    'function move(x,e){if(!dragging)return;follow(x);if(e.cancelable)e.preventDefault();}'
-    # 放開之後的收尾：膠囊「維持放大＋全透」滑到目標分頁，等它真的到位了，才在
-    # 那顆 icon 上方縮回原本大小、恢復不透明度。原本是放開當下就 remove("grab")
-    # 並 place() 回正常尺寸，於是縮回與滑動同時發生——移動途中就變回不透明，
-    # 形變也發生在兩顆 icon 之間的半路上。
-    'var settling=false,settleTimer=0;'
-    # 目標取自 restG（靜止幾何），不是當下的 rect，所以這一次就是最終值：
-    # 膠囊與 bar 走同一條曲線、同一個時長，一起落地，不會再補第二段。
-    'function endSettle(t){settling=false;cap.classList.remove("grab");'
-    'bar.classList.remove("press");place(t,true);}'
-    'function up(){if(!dragging)return;dragging=false;var t=over;'
-    'var act=isAct(t),home=t;'
-    'hl(home);'
-    'cap.classList.remove("drag");'          # 打開過場，讓它滑過去
-    'var before=cap.offsetLeft;var L=grow(home);'     # 仍在 .grab：全程維持放大＋全透
-    'var travel=Math.abs(L-before);'
-    'settling=true;clearTimeout(settleTimer);'
-    'settleTimer=setTimeout(function(){endSettle(home);},travel>2?175:100);'
-    'if(act){var el=stops[t];if(el&&el.__act)el.__act();return;}'
-    # 有 SPA 換頁時直接交給它：內容是即時抽換的，分頁列不重建，膠囊的滑動
-    # 動畫會一路播完，所以完全不需要延遲。沒有 SPA（或它初始化失敗）才退回
-    # 整頁重載，那時仍要等一下讓動畫播到一段落。
-    'var ti=tabIdx(t);'
+    # 液態玻璃的「動」：膠囊的位置、寬、高、整條 bar 的按壓與側移都是彈簧，逐格積分。
+    # 只寫 left/top/width/height、CSS 變數和 svg 的 viewBox——不碰 transform／filter，
+    # 理由同上：iOS 上會讓整條 bar 的毛玻璃失效。
+    'var G=null,over=0,dragging=false,moved=false,settling=false,fx=0,fv=0,ft=0,x0=0,raf=0,last=0,lit=-1;'
+    'var still=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;'
+    'function sp(v){return{x:v,v:0,t:v};}'
+    'var X=sp(0),W=sp(0),H=sp(0),P=sp(0),L=sp(0),st=0;'
+    'function step(o,k,z,dt,tv){var c=2*z*Math.sqrt(k);o.v+=(k*(o.t-o.x)-c*(o.v-(tv||0)))*dt;o.x+=o.v*dt;}'
+    'function idle(o,e){return Math.abs(o.t-o.x)<e&&Math.abs(o.v)<e*20;}'
+    # 靜止幾何只量一次；按住時 bar 寬 +12，各站中心用算的（每一格都不必讀版面）
+    'function measure(){bar.style.setProperty("--p",0);bar.style.setProperty("--lean","0px");'
+    'var b=bar.getBoundingClientRect(),r0=stops[0].getBoundingClientRect();'
+    'if(!r0.width){G=null;return;}'                 # bar 被隱藏（App 外殼）時沒有寬度可量
+    'G={l:b.left,w:r0.width,h:r0.height,y:r0.top-b.top+r0.height/2,c:stops.map(function(e){'
+    'var r=e.getBoundingClientRect();return r.left-b.left+r.width/2;})};}'
+    'function cx(i,p){return G.c[i]+12*p*(i+.5)/stops.length;}'
+    'function near(x,p){var b=0,d=1e9;for(var k=0;k<stops.length;k++){var q=Math.abs(x-cx(k,p));if(q<d){d=q;b=k;}}return b;}'
+    'function hl(i){if(i===lit)return;lit=i;for(var k=0;k<stops.length;k++)stops[k].classList.toggle("hl",k===i);}'
+    # 靜止 +16 × +8、按住 +38 × +29：沿用原本量好的尺寸
+    'function size(big){W.t=G.w+(big?38:16);H.t=G.h+(big?29:8);P.t=big?1:0;}'
+    'function draw(){var p=P.x,w=W.x+22*st,h=H.x-9*st;'
+    'bar.style.setProperty("--p",p.toFixed(4));bar.style.setProperty("--lean",L.x.toFixed(2)+"px");'
+    'bar.style.setProperty("--tx",X.x.toFixed(1)+"px");'
+    'cap.style.setProperty("--g",Math.max(-1,Math.min(1,X.v/1200)).toFixed(3));'
+    'cap.style.width=w.toFixed(2)+"px";cap.style.height=h.toFixed(2)+"px";'
+    'cap.style.left=(X.x-w/2).toFixed(2)+"px";cap.style.top=(G.y+1.5*p-h/2).toFixed(2)+"px";'
+    # 膠囊底下的圖示被玻璃放大，越靠中心越大；改 viewBox 不影響版面
+    'for(var k=0;k<stops.length;k++){var u=Math.max(0,1-Math.abs(X.x-cx(k,p))/(G.w*.8)),'
+    'm=24/(1+.16*u*Math.max(0,p)),o=(12-m/2).toFixed(3);'
+    'if(svgs[k])svgs[k].setAttribute("viewBox",o+" "+o+" "+m.toFixed(3)+" "+m.toFixed(3));}'
+    'hl(near(X.x,p));}'
+    'function aim(){if(dragging&&moved){var q=fx-(G.l-6*P.x+L.x),a=cx(0,P.x),z=cx(stops.length-1,P.x),'
+    'd=q<a?q-a:q>z?q-z:0,s=d<0?-1:1,e=1-Math.exp(-Math.abs(d)/90);'
+    # 拉過頭：膠囊只多走一點，整條 bar 被帶過去一點（橡皮筋）
+    'X.t=d?(d<0?a:z)+s*10*e:q;L.t=s*9*e;over=near(q,P.x);}'
+    'else{X.t=cx(over,P.x);L.t=0;}}'
+    'function tick(now){raf=0;var dt=Math.min(.034,Math.max(.001,(now-last)/1000));last=now;'
+    'if(now-ft>60)fv=0;'
+    'var n=Math.ceil(dt*240),h=dt/n,drag=dragging&&moved;for(var i=0;i<n;i++){aim();'
+    'step(X,drag?2600:360,drag?1:.74,h,drag&&!L.t?fv*.72:0);step(W,420,.58,h);step(H,420,.55,h);step(P,460,.62,h);step(L,300,.6,h);'
+    'st+=(Math.min(1,Math.abs(X.v)/1300)-st)*Math.min(1,h*26);}'
+    # 放開後維持放大滑過去，快到站才縮回：不會在兩顆圖示中間就變形
+    'if(settling&&Math.abs(X.t-X.x)<7){settling=false;cap.classList.remove("grab");bar.classList.remove("press");size(false);}'
+    'if(!dragging&&!settling&&idle(X,.05)&&idle(W,.05)&&idle(H,.05)&&idle(P,.004)&&idle(L,.05)&&st<.004){snap();return;}'
+    'draw();raf=requestAnimationFrame(tick);}'
+    'function snap(){aim();[W,H,P,L].forEach(function(o){o.x=o.t;o.v=0;});aim();X.x=X.t;X.v=0;st=0;draw();}'
+    'function go(){if(still){if(settling){settling=false;cap.classList.remove("grab");bar.classList.remove("press");size(false);}snap();return;}'
+    'if(!raf){last=performance.now();raf=requestAnimationFrame(tick);}}'
+    'function reset(){if(dragging||settling)return;cancelAnimationFrame(raf);raf=0;measure();if(!G)return;size(false);over=curStop();snap();}'
+    'var svgs=stops.map(function(e){return e.querySelector("svg");});'
+    'requestAnimationFrame(reset);'
+    'function down(x){if(!G)reset();if(!G)return;dragging=true;moved=false;settling=false;fx=x0=x;fv=0;ft=performance.now();'
+    'over=near(x-(G.l-6*P.x+L.x),P.x);cap.classList.add("grab");bar.classList.add("press");size(true);go();}'
+    # 手指一定會抖一兩個 px：超過 4px 才算拖，單純點按膠囊就乖乖停在圖示中心
+    'function move(x,e){if(!dragging)return;var t=performance.now(),d=Math.max(4,t-ft);'
+    'fv=fv*.5+(x-fx)/d*500;fx=x;ft=t;if(Math.abs(x-x0)>4)moved=true;go();if(e.cancelable)e.preventDefault();}'
+    'function up(e){if(!dragging)return;dragging=false;settling=true;'
+    # 被系統打斷（來電、手勢）不算選取，回到原本那頁
+    'if(e&&/cancel/.test(e.type)){over=curStop();go();return;}'
+    'go();var el=stops[over];if(isAct(over)){if(el.__act)el.__act();return;}'
+    # 有 SPA 換頁時內容即時抽換、分頁列不重建，膠囊會一路播完；沒有才整頁重載
+    'var ti=tabIdx(over);'
     'if(ti>=0&&(onWatch()||ti!==curIdx())){if(window.__spaGo)window.__spaGo(order[ti]);'
     'else setTimeout(function(){location.href=order[ti];},260);}}'
     'if(window.PointerEvent){'
     'bar.addEventListener("pointerdown",function(e){if(e.button&&e.button!==0)return;'
-    'down(e.clientX,e);try{bar.setPointerCapture(e.pointerId);}catch(_){}});'
+    'down(e.clientX);try{bar.setPointerCapture(e.pointerId);}catch(_){}});'
     'bar.addEventListener("pointermove",function(e){move(e.clientX,e);});'
     'bar.addEventListener("pointerup",up);bar.addEventListener("pointercancel",up);'
     '}else{'
-    'bar.addEventListener("touchstart",function(e){if(e.touches.length===1)down(e.touches[0].clientX,e);},{passive:true});'
+    'bar.addEventListener("touchstart",function(e){if(e.touches.length===1)down(e.touches[0].clientX);},{passive:true});'
     'bar.addEventListener("touchmove",function(e){if(e.touches.length===1)move(e.touches[0].clientX,e);},{passive:false});'
     'bar.addEventListener("touchend",up);bar.addEventListener("touchcancel",up);}'
     'for(var k=0;k<tabs.length;k++)tabs[k].addEventListener("click",function(e){e.preventDefault();});'
-    'addEventListener("resize",function(){measureRest();place(curStop(),false);'
-    'hl(curStop());});'
-    'addEventListener("pageshow",function(){place(curStop(),false);hl(curStop());});'
+    'addEventListener("resize",reset);addEventListener("pageshow",reset);'
     # 給 SPA 換頁用：內容抽換後（尤其是上一頁／頁內連結那種不是從分頁列發起的），
     # 把膠囊與琥珀高亮重新對到目前網址對應的分頁上。
-    # 收尾動畫進行中就別動：膠囊正維持放大＋全透滑向目標分頁，這時 place()
-    # 會把它拉回正常尺寸，等於又變回「邊滑邊縮」。
-    'window.__tabSync=function(anim){if(settling)return;'
-    'var i=curStop();place(i,anim!==false);hl(i);};'
+    # 手指還按著或正在滑向目標時不插手。
+    'window.__tabSync=function(anim){if(dragging||settling)return;if(!G||anim===false){reset();return;}'
+    'over=curStop();go();};'
     '}'
     'if(document.readyState!=="loading")start();else addEventListener("DOMContentLoaded",start);'
     '})();</script>'
