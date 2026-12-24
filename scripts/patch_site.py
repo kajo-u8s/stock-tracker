@@ -634,7 +634,7 @@ def patch_topglass(html):
 # --- 全站 Liquid Glass 材質 ---------------------------------------------------
 # 玻璃要「後面有東西可透」才成立：先在頁面底層鋪三團極光色光暈（預先模糊、固定），
 # 卡片改成半透明漸層＋高光邊＋頂部鏡面反光。因為光暈本身已是模糊的，卡片不需要
-# backdrop-filter 就有玻璃感 → 幾十張卡也零效能負擔（手機不卡）。
+# backdrop-filter 就有玻璃感 → 幾十張卡也零效能負擔（手機不卡，maxglass 也不再替卡片加）。
 # 觀點頁三派卡的 JS inline !important 配色優先權更高，不受影響。
 LIQUID = (
     '<style id="liquidglass">'
@@ -654,10 +654,10 @@ LIQUID = (
     '-webkit-overflow-scrolling:touch;max-width:100%}}'
     'body::before{content:"";position:fixed;inset:-12% -8%;z-index:-1;pointer-events:none;'
     'background:'
-    'radial-gradient(50% 42% at 16% 6%,rgba(108,192,240,.12),transparent 70%),'
-    'radial-gradient(46% 38% at 88% 14%,rgba(61,132,214,.10),transparent 70%),'
-    'radial-gradient(54% 46% at 55% 98%,rgba(232,168,60,.06),transparent 72%),'
-    'radial-gradient(34% 30% at 42% 48%,rgba(40,96,160,.06),transparent 70%)}'
+    'radial-gradient(50% 42% at 16% 6%,rgba(96,186,242,.30),transparent 70%),'
+    'radial-gradient(46% 38% at 88% 14%,rgba(88,120,226,.20),transparent 70%),'
+    'radial-gradient(54% 46% at 55% 98%,rgba(240,176,84,.20),transparent 72%),'
+    'radial-gradient(34% 30% at 42% 48%,rgba(72,190,190,.14),transparent 70%)}'
     ':root{--bg:#f5f8fb;--panel:#ffffff;--panel2:#eef3f8;--line:#dbe4ee;'
     '--text:#17293a;--muted:#5b6d80;--green:#1f9d55;--amber:#c98a1e;'
     '--red:#d63838;--accent:#2478c8;--gray:#8795a3}'
@@ -669,18 +669,44 @@ LIQUID = (
     'border:1px solid #cfdae6!important}'
     '#dtAdd{background:rgba(224,152,40,.18)!important;color:#8a5f14!important;'
     'border-color:rgba(224,152,40,.5)!important}'
-    '.searchwrap{background:rgba(245,248,251,.92)!important}'
+    '.searchwrap{background:transparent!important}'
     '.srow:hover{background:#eaf1f8!important}'
     '.srow{color:#17293a}'
     # 玻璃面板：卡片與 hero（半透明漸層＋細高光邊＋頂緣鏡面反光＋柔和落影）
-    '.card,.hero{background:linear-gradient(180deg,#ffffff,#fbfdff)!important;'
-    'border:1px solid #dde6ef!important;'
-    'box-shadow:0 10px 26px rgba(30,60,100,.08),'
-    'inset 0 1px 0 #ffffff!important}'
-    '.card{border-radius:16px!important}'
-    # 次要面板（消息頁的大盤框/新聞列/簡報）：更淡一階的玻璃
-    '.box,.nrow,.brief{background:#ffffff!important;'
-    'border:1px solid #e2e9f2!important;border-radius:14px!important}'
+    # 上緣亮線＋左上亮、右下暗的內緣：跟底部列同一個光源。底色留 .6 以上，字才好讀。
+    '.card,.hero,#wl,#res{background:linear-gradient(165deg,rgba(255,255,255,.80),rgba(255,255,255,.60) 45%,rgba(250,253,255,.70))!important;'
+    'border:1px solid rgba(255,255,255,.85)!important;'
+    'box-shadow:0 14px 34px -10px rgba(30,60,100,.16),0 2px 6px rgba(30,60,100,.05),'
+    'inset 0 1.5px 0 rgba(255,255,255,1),inset 3px 4px 12px -7px rgba(255,255,255,1),'
+    'inset -2px -3px 10px -7px rgba(70,95,125,.22)!important}'
+    '.card,#wl,#res{border-radius:24px!important}'
+    '.card,.hero,.box,.pcard,.nrow,.brief{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}'
+    '#premarket{margin-bottom:18px!important;border-radius:16px!important}.cta{border-radius:999px!important}'
+    '.box,.nrow,.brief{background:linear-gradient(165deg,rgba(255,255,255,.78),rgba(255,255,255,.58))!important;'
+    'border:1px solid rgba(255,255,255,.85)!important;border-radius:20px!important;'
+    'box-shadow:0 8px 22px -10px rgba(30,60,100,.14),inset 0 1.5px 0 #ffffff!important}'
+    # 按鈕：玻璃膠囊，按下壓扁再彈回（linear() 是彈簧曲線，不支援的瀏覽器用一般曲線）
+    '.mb{border-radius:999px!important;border:1px solid rgba(255,255,255,.9)!important;'
+    'background:linear-gradient(180deg,rgba(214,232,248,.85),rgba(190,216,240,.60))!important;'
+    'box-shadow:0 5px 14px -6px rgba(30,80,140,.38),inset 0 1.5px 0 rgba(255,255,255,.95),'
+    'inset 0 -2px 4px -2px rgba(40,90,150,.28)!important;'
+    'transition:transform .28s cubic-bezier(.34,1.56,.64,1)}'
+    '.mb.mb.pri{background:linear-gradient(180deg,#2a78bf,#1c62a4)!important;border-color:rgba(255,255,255,.35)!important;'
+    'box-shadow:0 7px 18px -7px rgba(28,98,164,.7),inset 0 1.5px 0 rgba(255,255,255,.45),'
+    'inset 0 -2px 4px -2px rgba(8,40,80,.5)!important}'
+    '@supports (transition-timing-function:linear(0,1)){.mb{transition:transform .5s '
+    'linear(0,.32 9%,.86 19%,1.12 28%,1.15 34%,1.03 48%,.98 58%,.99 70%,1.004 82%,1)}}'
+    '.mb:active{transform:scale(.93);transition-duration:.09s}'
+    # 分數標籤：同色系的染色玻璃。深色底白字的對比不低於原本
+    '.pill{border-radius:999px!important;box-shadow:inset 0 1.5px 0 rgba(255,255,255,.75),'
+    'inset 0 -2px 4px -2px rgba(30,60,100,.18),0 2px 6px -3px rgba(30,60,100,.3)}'
+    '.pill.x0{background:linear-gradient(180deg,#2873b8,#1b5f9f);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.45),'
+    'inset 0 -2px 4px -2px rgba(8,40,80,.5),0 4px 10px -4px rgba(28,98,164,.6)}'
+    '.pill.x1{background:linear-gradient(180deg,#eaf4fc,#d5e7f7)}'
+    '.pill.x2{background:linear-gradient(180deg,#fdf1d6,#f8e2b4)}'
+    '.pill.x3{background:linear-gradient(180deg,#b93c30,#a32e23);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.4),'
+    'inset 0 -2px 4px -2px rgba(70,10,5,.5),0 4px 10px -4px rgba(163,46,35,.6)}'
+    '@media(prefers-reduced-motion:reduce){.mb{transition:none}.mb:active{transform:none}}'
     '</style>'
 )
 LIQUID_RE = re.compile(r'<style id="liquidglass">.*?</style>', re.S)
@@ -696,69 +722,29 @@ LGLASS_CSS_RE = re.compile(
 LGLASS_SVG_RE = re.compile(r'<svg[^>]*><filter id="lglass".*?</svg>', re.S)
 MAXGLASS_RE = re.compile(r'<style id="maxglass">.*?</style>', re.S)
 
-MAXGLASS_SVG = (
-    '<svg width="0" height="0" style="position:absolute;pointer-events:none" '
-    'aria-hidden="true"><filter id="lglass" x="0%" y="0%" width="100%" height="100%" '
-    'color-interpolation-filters="sRGB">'
-    '<feImage href="glassmap.png" preserveAspectRatio="none" x="0%" y="0%" '
-    'width="100%" height="100%" result="map"/>'
-    '<feDisplacementMap in="SourceGraphic" in2="map" scale="30" '
-    'xChannelSelector="R" yChannelSelector="G" result="dR"/>'
-    '<feDisplacementMap in="SourceGraphic" in2="map" scale="34" '
-    'xChannelSelector="R" yChannelSelector="G" result="dG"/>'
-    '<feDisplacementMap in="SourceGraphic" in2="map" scale="38" '
-    'xChannelSelector="R" yChannelSelector="G" result="dB"/>'
-    '<feColorMatrix in="dR" type="matrix" values="1 0 0 0 0  0 0 0 0 0  '
-    '0 0 0 0 0  0 0 0 1 0" result="cR"/>'
-    '<feColorMatrix in="dG" type="matrix" values="0 0 0 0 0  0 1 0 0 0  '
-    '0 0 0 0 0  0 0 0 1 0" result="cG"/>'
-    '<feColorMatrix in="dB" type="matrix" values="0 0 0 0 0  0 0 0 0 0  '
-    '0 0 1 0 0  0 0 0 1 0" result="cB"/>'
-    '<feBlend in="cR" in2="cG" mode="screen" result="rg"/>'
-    '<feBlend in="rg" in2="cB" mode="screen"/></filter></svg>'
-    # 這裡原本還有一顆 #lglass-cap（膠囊專用、位移縮小成 10/12/14、濾鏡區域
-    # 放大到 160%）。已移除：淺色主題下它不是折射背景，而是把 glassmap 這張
-    # 法線貼圖本身畫出來，拖曳中的膠囊就成了一坨不透明灰。沒有其他地方用它。
-)
+# 2026-12-24 拿掉 #lglass：Chrome 讀不到外部貼圖，整串濾鏡連模糊一起失效。真折射改由
+# 底部列自己現場畫貼圖（#barlens，見 TABTHUMB）；這裡只留固定列的一般模糊。
 MAXGLASS_CSS = (
     '<style id="maxglass">'
-    '.card,.box,.pcard,.hero,.brief,.nrow,.tabbar,.topglass,.brandbar.scrolled{'
-    '-webkit-backdrop-filter:blur(48px) saturate(2)!important;'
-    'backdrop-filter:blur(48px) saturate(2)!important}'
-    '@supports (backdrop-filter: url("#lglass")) or '
-    '(-webkit-backdrop-filter: url("#lglass")){'
-    '.card,.box,.pcard,.hero,.brief,.nrow,.tabbar,.topglass,.brandbar.scrolled{'
-    '-webkit-backdrop-filter:url(#lglass) blur(16px) saturate(2)!important;'
-    'backdrop-filter:url(#lglass) blur(16px) saturate(2)!important}}'
+    '.topglass,.brandbar.scrolled{'
+    '-webkit-backdrop-filter:blur(20px) saturate(1.8)!important;'
+    'backdrop-filter:blur(20px) saturate(1.8)!important}'
     '</style>'
 )
 
 
-def _root_prefix(fname):
-    """子目錄頁（stock/1101.html、etf/0050.html）回到站根要加的 ../。"""
-    return "../" * fname.replace("\\", "/").count("/")
-
-
 def patch_reglass(html, fname=""):
-    """液態折射＋模糊最高檔：移除舊版再重插加強版（冪等、可升級）。
-
-    位移圖 glassmap.png 放在站根。濾鏡原本寫死相對路徑 href="glassmap.png"，
-    在 stock/、etf/ 底下就變成 stock/glassmap.png——57 頁每次載入都 404。
-    而且拿不到位移圖時 feDisplacementMap 的 in2 是全透明（R=G=0），位移量變成
-    scale × (0 − 0.5)：整片往左上偏 15／17／19px、三個色版各偏不同量，
-    支援 url() backdrop-filter 的瀏覽器上看到的是色散錯位，不是「沒有折射」。"""
+    """固定列的毛玻璃：移除引擎與舊版注入的 #lglass 濾鏡，再插現行版（冪等、可升級）。"""
     if '</body>' not in html:
         return html, False
-    svg = MAXGLASS_SVG.replace('href="glassmap.png"',
-                               'href="%sglassmap.png"' % _root_prefix(fname), 1)
-    if svg + MAXGLASS_CSS in html:
+    if MAXGLASS_CSS in html and 'id="lglass"' not in html:
         return html, False
     orig = html
     html = MAXGLASS_RE.sub('', html)
     html = LGLASS_CSS_RE.sub('', html)
     html = LGLASS_SVG_RE.sub('', html)
     anchor = '<nav class="tabbar">'
-    ins = svg + MAXGLASS_CSS
+    ins = MAXGLASS_CSS
     if anchor in html:
         html = html.replace(anchor, ins + anchor, 1)
     else:
@@ -1075,11 +1061,12 @@ BAR_STYLE = (
     '.searchwrap{position:static!important;margin:10px 0 8px;padding:0!important}'
     '.searchwrap input,.searchwrap input:focus,.searchwrap input:focus-visible{'
     'border:0 none transparent!important;border-radius:999px!important;'
-    'outline:0 none transparent!important;box-shadow:none!important;'
-    'background:rgba(120,140,165,.12)!important;padding:13px 18px!important;'
+    'outline:0 none transparent!important;'
+    'box-shadow:inset 0 2px 5px -2px rgba(30,60,100,.22),inset 0 -1px 0 rgba(255,255,255,.95)!important;'
+    'background:rgba(255,255,255,.62)!important;padding:13px 18px!important;'
     'font-size:16px!important;-webkit-appearance:none!important;appearance:none!important;'
     '-webkit-tap-highlight-color:transparent}'
-    '.searchwrap input:focus{background:rgba(120,140,165,.2)!important}'
+    '.searchwrap input:focus{background:rgba(255,255,255,.85)!important}'
     '.tabbar a.tab{flex-direction:row!important;justify-content:center!important;'
     # 高度對齊原生浮動膠囊列：tab 26px icon + 上下 9px = 44px（Apple 的最小
     # 觸控目標就是 44pt，再矮就不好按），加上 bar 自己的 6px padding 與 1px
@@ -1171,9 +1158,6 @@ BAR_STYLE = (
     '!important}'
     'nav.tabbar.refract{-webkit-backdrop-filter:url(#barlens) saturate(1.7)!important;'
     'backdrop-filter:url(#barlens) saturate(1.7)!important}'
-    # 頂部列同樣的失效，同樣換回一般模糊
-    '.brandbar.brandbar.scrolled,.topglass.topglass{-webkit-backdrop-filter:blur(20px) saturate(1.8)!important;'
-    'backdrop-filter:blur(20px) saturate(1.8)!important}'
     '</style>'
 )
 BAR_STYLE_RE = re.compile(r'<style id="barglass">.*?</style>', re.S)

@@ -220,7 +220,7 @@ h1{{font-size:24px;margin:0 0 2px}}
 .card .t{{font-size:13.5px;color:#33475b}}
 .sub{{margin:10px 0}}
 .sh{{display:flex;justify-content:space-between;font-size:13.5px;margin-bottom:4px}}
-.bar{{height:8px;background:#1e2430;border-radius:6px;overflow:hidden}}
+.bar{{height:8px;background:#dfe8f1;border-radius:6px;overflow:hidden}}
 .bar>i{{display:block;height:100%;border-radius:6px}}
 .d{{font-size:12px;color:#5b6d80;margin-top:4px}}
 .cta{{display:inline-block;margin-top:6px;padding:10px 16px;background:#1f6feb;color:#fff;text-decoration:none;border-radius:10px;font-weight:600}}
